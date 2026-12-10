@@ -221,3 +221,20 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local materials
+/data/raw/*
+!/data/raw/.gitkeep
+/data/processed/*
+!/data/processed/.gitkeep
+/artifacts/*
+!/artifacts/.gitkeep
+*.csv
+*.parquet
+*.zip
+*.joblib
+*.pkl
+*.cbm
+.env
+!.env.example
+/private/
