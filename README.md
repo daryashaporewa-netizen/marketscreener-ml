@@ -4,9 +4,22 @@
 
 **Статус:** организация разработки. **Внутренний дедлайн:** 17 декабря. **Сдача:** 20 декабря 2026, 23:59 МСК.
 
+## Рабочая доска команды
+
+[Открыть GitHub Project — MarketScreener Hackathon 2026](https://github.com/users/daryashaporewa-netizen/projects/1)
+
+| Представление | Назначение |
+|---|---|
+| [Kanban](https://github.com/users/daryashaporewa-netizen/projects/1/views/1) | Статусы задач и ближайшие дедлайны |
+| [By Role](https://github.com/users/daryashaporewa-netizen/projects/1/views/2) | Задачи по направлениям работы |
+| [Roadmap](https://github.com/users/daryashaporewa-netizen/projects/1/views/3) | Календарный план |
+| [My Tasks](https://github.com/users/daryashaporewa-netizen/projects/1/views/4) | Задачи, назначенные текущему участнику |
+
+Доска приватная; для просмотра и редактирования необходим отдельный доступ к GitHub Project. Все карточки связаны с Issues репозитория. Актуальный статус работы ведём на доске.
+
 ## Начать здесь
 1. Выберите [роль](docs/roles.md) и согласуйте её с тимлидом.
-2. Откройте [Issues](https://github.com/daryashaporewa-netizen/marketscreener-ml/issues), найдите задачи своей роли.
+2. Откройте [By Role](https://github.com/users/daryashaporewa-netizen/projects/1/views/2) или [Issues](https://github.com/daryashaporewa-netizen/marketscreener-ml/issues), найдите задачи своей роли.
 3. Прочитайте [план](docs/project-plan.md), [правила работы](CONTRIBUTING.md) и [интерфейсы](docs/contracts.md).
 4. Возьмите первую незаблокированную задачу, назначьте себя, создайте ветку и сдайте результат через PR.
 
