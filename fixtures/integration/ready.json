@@ -1,0 +1,25 @@
+{
+  "symbol": "TEST",
+  "timeframe": "1m",
+  "windowStartTimestamp": 1790809020000,
+  "windowEndTimestamp": 1790812800000,
+  "numPoints": 64,
+  "status": "READY",
+  "reason": "MODEL_PREDICTION",
+  "details": {},
+  "state": 1,
+  "confidence": 0.7,
+  "probabilities": {
+    "SELL_HOLD": 0.1,
+    "NEUTRAL": 0.2,
+    "BUY_HOLD": 0.7
+  },
+  "schema_version": "internal-1m/1",
+  "feature_schema_version": "test-1",
+  "model_version": "test-1",
+  "label_definition_version": "test-1",
+  "dataset_manifest_hash": null,
+  "processing_id": "test-ready-001",
+  "idempotency_key": "TEST|1m|1790812800000|test-1",
+  "generatedAt": 1790812801000
+}

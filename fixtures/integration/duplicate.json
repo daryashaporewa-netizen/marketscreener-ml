@@ -1,0 +1,5 @@
+{
+  "fixture": "ready.json",
+  "repeat_count": 2,
+  "expected_unique_results": 1
+}

@@ -238,3 +238,4 @@ __marimo__/
 .env
 !.env.example
 /private/
+.DS_Store

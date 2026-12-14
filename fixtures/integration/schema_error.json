@@ -1,0 +1,24 @@
+{
+  "symbol": "TEST",
+  "timeframe": "1m",
+  "windowStartTimestamp": 1790809020000,
+  "windowEndTimestamp": 1790812800000,
+  "numPoints": 64,
+  "status": "SCHEMA_ERROR",
+  "reason": "SCHEMA_BAD_SHAPE",
+  "details": {
+    "expected_shape": [64, 6],
+    "actual_shape": [64, 5]
+  },
+  "state": null,
+  "confidence": null,
+  "probabilities": null,
+  "schema_version": "internal-1m/1",
+  "feature_schema_version": "test-1",
+  "model_version": "test-1",
+  "label_definition_version": "test-1",
+  "dataset_manifest_hash": null,
+  "processing_id": "test-schema-error-001",
+  "idempotency_key": null,
+  "generatedAt": 1790812801000
+}
