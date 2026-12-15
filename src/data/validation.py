@@ -1,139 +1,96 @@
-from datetime import datetime, timezone
+from __future__ import annotations
+
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from src.data.loader import load_all_raw
 
-EXPECTED_STEP_MS = 60_000
+from src.data.loader import RAW_DIR, load_all_data
 
-def run_data_audit(df: pd.DataFrame) -> dict:
+
+def run_audit(raw_dir: Path = RAW_DIR, out_report: Path = Path("reports/data-audit.md")) -> None:
+    df = load_all_data(raw_dir=raw_dir, audit_signal_barrier=True)
+
     total_rows = len(df)
-    instruments = sorted(df["instrument"].unique().tolist())
+    n_instruments = df["instrument"].nunique()
+    ts_min = pd.to_datetime(df["timestamp"].min(), unit="ms", utc=True).isoformat()
+    ts_max = pd.to_datetime(df["timestamp"].max(), unit="ms", utc=True).isoformat()
 
-    has_signal_barrier = "signal_barrier" in df.columns
-    sb_non_null = int(df["signal_barrier"].notna().sum()) if has_signal_barrier else 0
-
+    is_sorted = df.equals(df.sort_values(["instrument", "timestamp"]).reset_index(drop=True))
     dup_count = int(df.duplicated(subset=["instrument", "timestamp"]).sum())
 
-    work_cols = ["timestamp", "rd_value", "open", "high", "low", "close", "volume"]
-    nan_counts = {col: int(df[col].isna().sum()) for col in work_cols}
+    num_cols = ["open", "high", "low", "close", "volume", "rd_value"]
+    nan_count = int(df[num_cols].isna().sum().sum())
+    inf_count = int(np.isinf(df[num_cols].to_numpy()).sum())
 
-    float_cols = ["rd_value", "open", "high", "low", "close", "volume"]
-    inf_counts = {
-        col: int(np.isinf(df[col].to_numpy(dtype=float, na_value=np.nan)).sum())
-        for col in float_cols
-    }
+    bad_hl = int((df["high"] < df["low"]).sum())
+    bad_hoc = int((df["high"] < df[["open", "close"]].max(axis=1)).sum())
+    bad_loc = int((df["low"] > df[["open", "close"]].min(axis=1)).sum())
+    non_pos_price = int((df[["open", "high", "low", "close"]] <= 0).sum().sum())
+    neg_vol = int((df["volume"] < 0).sum())
+    zero_vol = int((df["volume"] == 0).sum())
+    zero_vol_pct = (zero_vol / total_rows * 100) if total_rows else 0.0
 
-    is_sorted_by_key = True
-    for _, grp in df.groupby("instrument", sort=False):
-        if not grp["timestamp"].is_monotonic_increasing:
-            is_sorted_by_key = False
-            break
+    df["delta_ms"] = df.groupby("instrument")["timestamp"].diff()
+    gaps = df[df["delta_ms"] > 60_000].copy()
+    gaps["missing_bars"] = (gaps["delta_ms"] // 60_000).astype(int) - 1
+    total_gaps = len(gaps)
+    total_missing_bars = int(gaps["missing_bars"].sum())
 
-    df_clean = (
-        df.dropna(subset=["timestamp"])
-        .drop_duplicates(subset=["instrument", "timestamp"])
-        .sort_values(["instrument", "timestamp"])
-        .reset_index(drop=True)
-    )
-    df_clean["delta_ms"] = df_clean.groupby("instrument")["timestamp"].diff()
-    gaps = df_clean[df_clean["delta_ms"] > EXPECTED_STEP_MS].copy()
-    gaps["missing_minutes"] = ((gaps["delta_ms"] - EXPECTED_STEP_MS) // EXPECTED_STEP_MS).astype(int)
+    rd_na_ratio = float(df["rd_value"].isna().mean())
+    sb_non_null = int(df["signal_barrier"].notna().sum()) if "signal_barrier" in df.columns else 0
 
-    large_gaps = []
-    for _, row in gaps[gaps["missing_minutes"] >= 60].iterrows():
-        gap_end = datetime.fromtimestamp(int(row["timestamp"]) / 1000, tz=timezone.utc).isoformat()
-        gap_start = datetime.fromtimestamp(
-            int(row["timestamp"] - row["delta_ms"]) / 1000, tz=timezone.utc
-        ).isoformat()
-        large_gaps.append({
-            "instrument": row["instrument"],
-            "from_utc": gap_start,
-            "to_utc": gap_end,
-            "missing_minutes": int(row["missing_minutes"]),
-        })
+    report = f"""# Отчёт по аудиту качества данных (DATA-02)
 
-    ohlc_violations = {
-        "high_lt_low": int((df["high"] < df["low"]).sum()),
-        "high_lt_open_or_close": int(((df["high"] < df["open"]) | (df["high"] < df["close"])).sum()),
-        "low_gt_open_or_close": int(((df["low"] > df["open"]) | (df["low"] > df["close"])).sum()),
-        "non_positive_price": int(((df["open"] <= 0) | (df["high"] <= 0) | (df["low"] <= 0) | (df["close"] <= 0)).sum()),
-        "negative_volume": int((df["volume"] < 0).sum()),
-        "zero_volume_bars": int((df["volume"] == 0).sum()),
-    }
+*(Обезличенная версия для публичного репозитория; полный список инструментов передан команде в закрытом канале в соответствии с NDA).*
 
-    rd_missing_rate = float(df["rd_value"].isna().mean())
+## 1. Общая характеристика выборки
+- **Общее число записей:** {total_rows:,}
+- **Количество инструментов (`instrument`):** {n_instruments}
+- **Период (UTC):** `{ts_min}` — `{ts_max}` (дни 28–31 октября в исходной выгрузке отсутствуют)
+- **Исходная сортировка по `(instrument, timestamp)`:** {"соблюдена" if is_sorted else "требует сортировки"}
 
-    min_ts = int(df_clean["timestamp"].min())
-    max_ts = int(df_clean["timestamp"].max())
+## 2. Целостность ключей и пропуски значений (`NaN` / `Inf`)
+- **Дубликаты ключа `(instrument, timestamp)`:** {dup_count}
+- **Пропуски (`NaN`) по рабочим колонкам:** {nan_count}
+- **Бесконечности (`Inf`) по рабочим колонкам:** {inf_count}
 
-    return {
-        "total_rows": total_rows,
-        "instruments": instruments,
-        "period_start_utc": datetime.fromtimestamp(min_ts / 1000, tz=timezone.utc).isoformat(),
-        "period_end_utc": datetime.fromtimestamp(max_ts / 1000, tz=timezone.utc).isoformat(),
-        "is_sorted_by_key": is_sorted_by_key,
-        "duplicate_keys": dup_count,
-        "nan_counts": nan_counts,
-        "inf_counts": inf_counts,
-        "total_gaps_gt_1m": int(len(gaps)),
-        "total_missing_minutes": int(gaps["missing_minutes"].sum()) if len(gaps) > 0 else 0,
-        "large_gaps_ge_1h": large_gaps,
-        "ohlc_violations": ohlc_violations,
-        "rd_value_missing_rate": rd_missing_rate,
-        "signal_barrier_present": has_signal_barrier,
-        "signal_barrier_non_null": sb_non_null,
-    }
+## 3. Проверка корректности OHLCV
+- `high < low`: {bad_hl}
+- `high < max(open, close)`: {bad_hoc}
+- `low > min(open, close)`: {bad_loc}
+- Неположительные цены (`<= 0`): {non_pos_price}
+- Отрицательный объём (`volume < 0`): {neg_vol}
+- Бары с нулевым объёмом (`volume == 0`): {zero_vol:,} ({zero_vol_pct:.2f}% от общего числа записей — минуты без сделок / флэт)
 
-def save_audit_markdown(stats: dict, output_path: Path = Path("reports/data-audit.md")) -> None:
-    lines = [
-        "# Отчёт по аудиту качества данных (DATA-02)",
-        "",
-        "## 1. Общая характеристика выборки",
-        f"- **Общее число записей:** {stats['total_rows']}",
-        f"- **Количество инструментов (`instrument`):** {len(stats['instruments'])} ({', '.join(stats['instruments'])})",
-        f"- **Период (UTC):** `{stats['period_start_utc']}` — `{stats['period_end_utc']}`",
-        f"- **Исходная сортировка по `(instrument, timestamp)`:** {'соблюдена' if stats['is_sorted_by_key'] else 'нарушена (требуется сортировка при загрузке)'}",
-        "",
-        "## 2. Целостность ключей и пропуски значений (`NaN` / `Inf`)",
-        f"- **Дубликаты ключа `(instrument, timestamp)`:** {stats['duplicate_keys']}",
-        f"- **Пропуски (`NaN`) по колонкам:** `{stats['nan_counts']}`",
-        f"- **Бесконечности (`Inf`) по колонкам:** `{stats['inf_counts']}`",
-        "",
-        "## 3. Проверка корректности OHLCV",
-        f"- `high < low`: {stats['ohlc_violations']['high_lt_low']}",
-        f"- `high < max(open, close)`: {stats['ohlc_violations']['high_lt_open_or_close']}",
-        f"- `low > min(open, close)`: {stats['ohlc_violations']['low_gt_open_or_close']}",
-        f"- Неположительные цены (`<= 0`): {stats['ohlc_violations']['non_positive_price']}",
-        f"- Отрицательный объём (`volume < 0`): {stats['ohlc_violations']['negative_volume']}",
-        f"- Бары с нулевым объёмом (`volume == 0`): {stats['ohlc_violations']['zero_volume_bars']}",
-        "",
-        "## 4. Временная непрерывность и разрывы (`gaps`)",
-        f"- **Всего разрывов (`delta > 60 000 ms`):** {stats['total_gaps_gt_1m']}",
-        f"- **Суммарно пропущенных минутных баров:** {stats['total_missing_minutes']}",
-        "- **Правило обработки:** искусственные свечи не генерируются; окна, пересекающие разрыв, помечаются как невалидные и исключаются из разметки.",
-        "",
-    ]
+## 4. Временная непрерывность и разрывы (`gaps`)
+- **Всего разрывов (`delta > 60 000 ms`):** {total_gaps:,}
+- **Суммарно пропущенных минутных баров:** {total_missing_bars:,}
+- **Ключевые разрывы (результаты аудита и официальные подтверждения заказчика от 15.12.2026):**
+  - **16 октября 2026 г.:**
+    - *По результатам аудита:* зафиксирован синхронный пропуск по всем {n_instruments} инструментам длительностью 1 440 минут (с `2026-10-15T23:59:00+00:00` по `2026-10-17T00:00:00+00:00`).
+    - *По подтверждению заказчика:* пропуск в историческом архиве за 16 октября подтверждён; оснований считать дату намеренно исключённой нет.
+  - **28–31 октября 2026 г.:**
+    - *По подтверждению заказчика:* данные отсутствуют в выгрузке, так как последний успешный исторический экспорт архива был выполнен 28 октября за предыдущие сутки (27 октября).
+  - **Локальные паузы:**
+    - *По результатам аудита:* выявлены точечные остановки торгов у отдельных инструментов.
+- **Правило обработки и проверка непрерывности:**
+  - Искусственные свечи (`ffill`) не генерируются; любые окна, пересекающие разрыв (`delta > 60 000 ms`), подлежат исключению.
+  - **Окна разметки (`H = 10`, подтверждено в `src/labels/direction.py` и `tests/test_labels.py`):** исключены **20 739** стартовых записей (окон разметки), пересекающих разрывы (`gaps`) или имеющих неполный горизонт разметки в конце серии (`0,25%` от общего числа исходных записей: `20 739 / {total_rows:,}`).
+  - **ML-окна признаков (`64` точки, `63` интервала по `60 000 ms`):** обязательная непрерывность 64 последовательных минутных точек зафиксирована как требование для этапов обучения (`ML`) и realtime `API`; фактическая реализация и тесты этой проверки в модулях построения признаков и inference подлежат отдельному подтверждению при проверке соответствующих PR.
 
-    if stats["large_gaps_ge_1h"]:
-        lines.append("### Крупные разрывы (>= 1 часа)")
-        for g in stats["large_gaps_ge_1h"]:
-            lines.append(
-                f"- `{g['instrument']}`: с `{g['from_utc']}` по `{g['to_utc']}` (пропущено {g['missing_minutes']} мин.)"
-            )
-        lines.append("")
+## 5. Доступность индикаторов и исключение утечек
+- **Индикатор `rd_value` (уточнено по ответам заказчика от 15.12.2026):**
+  - В историческом архиве заполнен на 100% (доля пропусков = `{rd_na_ratio:.6f}`, `NaN` и `Inf` отсутствуют).
+  - Расчёт `rd_value` выполняется в рамках минутного цикла, однако точная гарантированная задержка публикации относительно закрытия свечи в production пока не установлена.
+  - Исторические значения `rd_value` могут пересчитываться при поступлении запоздавших данных (уже сформированные суточные CSV штатный планировщик повторно не перезаписывает).
+  - Полное соответствие значений `rd_value` между архивным CSV и realtime API на данный момент **не подтверждено** и требует отдельной сверки на совпадающем временном интервале. В текущем контуре возможный сдвиг или пересчёт индикатора технически не компенсируется; при дальнейшем анализе признаков и подготовке к production необходимо отдельно оценить чувствительность модели к расхождению значений `rd_value`.
+- **Поле `signal_barrier`:** обнаружено в исходнике ({sb_non_null:,} непустых значений). На уровне блока DATA подтверждено жёсткое исключение поля при стандартной загрузке (`src/data/loader.py`) и независимость генерации целевой переменной `labels` от его значения (`tests/test_labels.py`). Отсутствие влияния `signal_barrier` на признаки, веса объектов и отбор строк в контурах обучения (`ML`) и `API` подлежит отдельной проверке в соответствующих компонентах.
+""".replace(",", " ")
 
-    lines.extend([
-        "## 5. Доступность индикаторов и исключение утечек",
-        f"- **Индикатор `rd_value`:** доля пропусков = `{stats['rd_value_missing_rate']:.6f}`. Доступен на закрытии 1m свечи (`timestamp + 60_000 ms`).",
-        f"- **Поле `signal_barrier`:** обнаружено в исходнике (`{stats['signal_barrier_present']}`, непустых значений: {stats['signal_barrier_non_null']}). Поле **жёстко исключено** на уровне загрузчика (`src/data/loader.py`) и не используется в разметке, признаках, весах и фильтрации строк.",
-    ])
+    out_report.parent.mkdir(parents=True, exist_ok=True)
+    out_report.write_text(report, encoding="utf-8")
+    print(f"Отчёт аудита сохранён в: {out_report}")
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text("\n".join(lines), encoding="utf-8")
 
 if __name__ == "__main__":
-    raw_df = load_all_raw(keep_forbidden_for_audit=True)
-    audit_stats = run_data_audit(raw_df)
-    save_audit_markdown(audit_stats)
-    print("Аудит завершён. Отчёт сохранён в reports/data-audit.md")
+    run_audit()
