@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0.0",
+  "task": "direction-state-1m",
+  "forbidden_methods_excluded": [
+    "triple_barrier",
+    "signal_barrier_column"
+  ],
+  "classes": {
+    "-1": {
+      "name": "SELL_HOLD",
+      "description": "Устойчивое нисходящее движение на горизонте H"
+    },
+    "0": {
+      "name": "NEUTRAL",
+      "description": "Нет подтверждённого устойчивого направления (боковик или шум)"
+    },
+    "1": {
+      "name": "BUY_HOLD",
+      "description": "Устойчивое восходящее движение на горизонте H"
+    }
+  },
+  "parameters": {
+    "timeframe": "1m",
+    "step_ms": 60000,
+    "horizon_bars": 10,
+    "deadband_pct": 0.0015,
+    "stability_ratio": 0.6,
+    "calibration_cutoff_utc": "2026-10-20T00:00:00+00:00"
+  },
+  "timing_and_causality": {
+    "feature_reference_timestamp": "timestamp (начало бара t, закрытие в timestamp + 60000 ms)",
+    "label_available_timestamp": "timestamp + (horizon_bars + 1) * 60000 ms (полное закрытие бара t + H)",
+    "purge_embargo_recommendation_bars": 11
+  },
+  "edge_cases": {
+    "incomplete_future": "Последние H баров каждого инструмента перед концом датасета исключаются (is_valid = False)",
+    "time_gaps": "Если между t и t+H встречается разрыв (timestamp[t+H] - timestamp[t] != H * 60000 ms), строка исключается",
+    "ambiguous_spikes": "Если итоговое изменение цены превысило deadband_pct, но менее 60% баров внутри [t+1..t+H] удерживали это направление относительно close[t], присваивается класс 0 (NEUTRAL)"
+  }
+}
