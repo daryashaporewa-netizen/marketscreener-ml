@@ -57,6 +57,7 @@ class DeliveryMetrics:
     retries: int = 0
     transient_failures: int = 0
     permanent_failures: int = 0
+    delivery_latency_seconds_total: float = 0.0
 
 
 class Publisher:
@@ -71,12 +72,14 @@ class Publisher:
         receiver: Callable[[dict, WindowEnvelope], ItemResult] = receive_result,
         retry_policy: RetryPolicy | None = None,
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.perf_counter,
         logger: logging.Logger | None = None,
     ) -> None:
         self.db_path = Path(db_path)
         self.receiver = receiver
         self.retry_policy = retry_policy or RetryPolicy()
         self.sleep = sleep
+        self.clock = clock
         self.logger = logger or logging.getLogger(__name__)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
@@ -93,7 +96,7 @@ class Publisher:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS delivery_metrics (
                     name TEXT PRIMARY KEY NOT NULL,
-                    value INTEGER NOT NULL DEFAULT 0
+                    value REAL NOT NULL DEFAULT 0
                 )
             """)
             conn.executemany(
@@ -106,16 +109,25 @@ class Publisher:
             )
             conn.commit()
 
-    def _increment_metric(self, name: str) -> None:
+    def _increment_metric(
+        self,
+        name: str,
+        amount: int | float = 1,
+        *,
+        conn: sqlite3.Connection | None = None,
+    ) -> None:
         if name not in self._METRIC_NAMES:
             raise ValueError(f"Неизвестная метрика доставки: {name}")
 
-        with closing(sqlite3.connect(self.db_path)) as conn:
+        if conn is not None:
             conn.execute(
-                "UPDATE delivery_metrics SET value = value + 1 WHERE name = ?",
-                (name,),
+                "UPDATE delivery_metrics SET value = value + ? WHERE name = ?",
+                (amount, name),
             )
-            conn.commit()
+            return
+
+        with sqlite3.connect(self.db_path) as metric_conn:
+            self._increment_metric(name, amount, conn=metric_conn)
 
     def _log(self, event: str, **fields: object) -> None:
         """Пишет структурированное событие без содержимого payload."""
@@ -128,11 +140,15 @@ class Publisher:
         self,
         payload: dict,
         window: WindowEnvelope,
-    ) -> ItemResult:
+    ) -> tuple[ItemResult, float]:
+        delivery_latency = 0.0
+
         for attempt in range(1, self.retry_policy.max_attempts + 1):
+            started_at = self.clock()
             try:
-                return self.receiver(payload, window)
+                result = self.receiver(payload, window)
             except TransientDeliveryError as error:
+                delivery_latency += self.clock() - started_at
                 self._increment_metric("transient_failures")
                 exhausted = attempt == self.retry_policy.max_attempts
                 self._log(
@@ -143,6 +159,10 @@ class Publisher:
                     max_attempts=self.retry_policy.max_attempts,
                 )
                 if exhausted:
+                    self._increment_metric(
+                        "delivery_latency_seconds_total",
+                        delivery_latency,
+                    )
                     raise
 
                 delay = self.retry_policy.delay_before_attempt(attempt + 1)
@@ -155,6 +175,11 @@ class Publisher:
                 )
                 self.sleep(delay)
             except (PermanentDeliveryError, ValueError, AssertionError) as error:
+                delivery_latency += self.clock() - started_at
+                self._increment_metric(
+                    "delivery_latency_seconds_total",
+                    delivery_latency,
+                )
                 self._increment_metric("permanent_failures")
                 self._log(
                     "delivery_permanent_failure",
@@ -162,6 +187,9 @@ class Publisher:
                     error_type=type(error).__name__,
                 )
                 raise
+            else:
+                delivery_latency += self.clock() - started_at
+                return result, delivery_latency
 
         raise RuntimeError("Недостижимое состояние цикла retry")
 
@@ -172,14 +200,22 @@ class Publisher:
     ) -> bool:
         """Сохраняет корректный прогноз, исключая дубликаты."""
         self._increment_metric("attempted")
-        result = self._receive_with_retry(payload, window)
+        result, delivery_latency = self._receive_with_retry(payload, window)
 
         if result.status != WindowStatus.READY:
             self._increment_metric("skipped")
-            self._log("delivery_skipped", status=result.status.value)
+            self._increment_metric(
+                "delivery_latency_seconds_total",
+                delivery_latency,
+            )
+            self._log(
+                "delivery_skipped",
+                status=result.status.value,
+                delivery_latency_seconds=delivery_latency,
+            )
             return False
 
-        with closing(sqlite3.connect(self.db_path)) as conn:
+        with sqlite3.connect(self.db_path) as conn:
             cursor = conn.execute(
                 """
                 INSERT INTO accepted_results (idempotency_key, payload)
@@ -191,16 +227,27 @@ class Publisher:
                     result.model_dump_json(),
                 ),
             )
-            conn.commit()
-
             inserted = cursor.rowcount == 1
+            outcome_metric = "accepted" if inserted else "duplicates"
+            self._increment_metric(outcome_metric, conn=conn)
+            self._increment_metric(
+                "delivery_latency_seconds_total",
+                delivery_latency,
+                conn=conn,
+            )
 
         if inserted:
-            self._increment_metric("accepted")
-            self._log("delivery_accepted", status=result.status.value)
+            self._log(
+                "delivery_accepted",
+                status=result.status.value,
+                delivery_latency_seconds=delivery_latency,
+            )
         else:
-            self._increment_metric("duplicates")
-            self._log("delivery_duplicate", status=result.status.value)
+            self._log(
+                "delivery_duplicate",
+                status=result.status.value,
+                delivery_latency_seconds=delivery_latency,
+            )
 
         return inserted
 
@@ -220,5 +267,12 @@ class Publisher:
 
         values = {name: value for name, value in rows}
         return DeliveryMetrics(
-            **{name: values.get(name, 0) for name in self._METRIC_NAMES}
+            **{
+                name: (
+                    float(values.get(name, 0))
+                    if name == "delivery_latency_seconds_total"
+                    else int(values.get(name, 0))
+                )
+                for name in self._METRIC_NAMES
+            }
         )

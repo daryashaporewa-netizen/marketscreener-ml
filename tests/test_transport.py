@@ -138,10 +138,19 @@ def test_saved_payload(publisher):
 def test_reconnect_after_transient_error_with_bounded_backoff(tmp_path):
     calls = 0
     delays = []
+    now = [0.0]
+
+    def clock():
+        return now[0]
+
+    def sleep(delay):
+        delays.append(delay)
+        now[0] += delay
 
     def flaky_receiver(payload, window):
         nonlocal calls
         calls += 1
+        now[0] += 0.2
         if calls < 3:
             raise TransientDeliveryError("temporary connection failure")
         return receive_result(payload, window)
@@ -155,7 +164,8 @@ def test_reconnect_after_transient_error_with_bounded_backoff(tmp_path):
             backoff_multiplier=4,
             max_backoff_seconds=0.5,
         ),
-        sleep=delays.append,
+        sleep=sleep,
+        clock=clock,
     )
 
     assert publisher.publish(load_payload("ready"), load_window("ready"))
@@ -166,6 +176,8 @@ def test_reconnect_after_transient_error_with_bounded_backoff(tmp_path):
     assert metrics.accepted == 1
     assert metrics.retries == 2
     assert metrics.transient_failures == 2
+    assert metrics.delivery_latency_seconds_total == pytest.approx(0.6)
+    assert now[0] == pytest.approx(1.35)
 
 
 def test_transient_error_stops_after_max_attempts(tmp_path):
@@ -233,6 +245,26 @@ def test_metrics_and_idempotency_survive_restart(tmp_path):
     assert metrics.attempted == 2
     assert metrics.accepted == 1
     assert metrics.duplicates == 1
+
+
+def test_result_and_accepted_metric_are_atomic(tmp_path):
+    publisher = Publisher(tmp_path / "test.db")
+
+    with sqlite3.connect(publisher.db_path) as conn:
+        conn.execute("""
+            CREATE TRIGGER reject_accepted_metric
+            BEFORE UPDATE OF value ON delivery_metrics
+            WHEN OLD.name = 'accepted'
+            BEGIN
+                SELECT RAISE(ABORT, 'metric update failed');
+            END
+        """)
+
+    with pytest.raises(sqlite3.IntegrityError, match="metric update failed"):
+        publisher.publish(load_payload("ready"), load_window("ready"))
+
+    assert publisher.count_results() == 0
+    assert publisher.get_metrics().accepted == 0
 
 
 def test_structured_logs_do_not_include_payload_or_error_message(
