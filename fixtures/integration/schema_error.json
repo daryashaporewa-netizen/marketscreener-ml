@@ -7,8 +7,14 @@
   "status": "SCHEMA_ERROR",
   "reason": "SCHEMA_BAD_SHAPE",
   "details": {
-    "expected_shape": [64, 6],
-    "actual_shape": [64, 5]
+    "expected_shape": [
+      64,
+      6
+    ],
+    "actual_shape": [
+      64,
+      5
+    ]
   },
   "state": null,
   "confidence": null,
@@ -20,5 +26,5 @@
   "dataset_manifest_hash": null,
   "processing_id": "test-schema-error-001",
   "idempotency_key": null,
-  "generatedAt": 1790812801000
+  "generatedAt": 1790812861000
 }
