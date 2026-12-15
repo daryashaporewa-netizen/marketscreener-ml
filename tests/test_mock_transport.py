@@ -113,3 +113,25 @@ def test_prediction_on_non_ready():
 
     with pytest.raises(AssertionError):
         receive_result(payload, window)
+
+
+# Проверяем временные отметки входных и выходных сообщений
+@pytest.mark.parametrize(
+    "scenario, expected_age_ms",
+    [
+        ("ready", 1000),
+        ("warmup", 1000),
+        ("stale", 600_000),
+        ("gap", 1000),
+        ("incomplete", -30_000),
+    ],
+)
+def test_window_age(scenario, expected_age_ms):
+    window = load_window(scenario)
+    item = window.items[0]
+    payload = load_payload(scenario)
+
+    close_timestamp = item.windowEndTimestamp + 60_000
+
+    assert window.generatedAt - close_timestamp == expected_age_ms
+    assert payload["generatedAt"] - close_timestamp == expected_age_ms

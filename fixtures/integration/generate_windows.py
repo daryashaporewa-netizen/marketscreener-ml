@@ -55,7 +55,7 @@ def make_window(
     )
 
     return WindowEnvelope(
-        generatedAt=END_TIMESTAMP + age_ms,
+        generatedAt=END_TIMESTAMP + MINUTE_MS + age_ms,
         featureColumns=list(FEATURE_COLUMNS),
         items=[item],
     )
