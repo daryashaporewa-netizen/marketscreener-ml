@@ -1,9 +1,16 @@
 import sqlite3
 from contextlib import closing
+from enum import Enum
 from pathlib import Path
 
 from schemas import WindowEnvelope, WindowStatus
 from src.transport.mock_receiver import receive_result
+
+
+class PublishOutcome(str, Enum):
+    SENT = "SENT"
+    SUPPRESSED_DUPLICATE = "SUPPRESSED_DUPLICATE"
+    REJECTED_NOT_READY = "REJECTED_NOT_READY"
 
 
 class Publisher:
@@ -29,12 +36,12 @@ class Publisher:
         self,
         payload: dict,
         window: WindowEnvelope,
-    ) -> bool:
+    ) -> PublishOutcome:
         """Сохраняет корректный прогноз, исключая дубликаты."""
         result = receive_result(payload, window)
 
         if result.status != WindowStatus.READY:
-            return False
+            return PublishOutcome.REJECTED_NOT_READY
 
         with closing(sqlite3.connect(self.db_path)) as conn:
             cursor = conn.execute(
@@ -50,7 +57,10 @@ class Publisher:
             )
             conn.commit()
 
-            return cursor.rowcount == 1
+            if cursor.rowcount == 1:
+                return PublishOutcome.SENT
+
+            return PublishOutcome.SUPPRESSED_DUPLICATE
 
     def count_results(self) -> int:
         """Возвращает количество принятых результатов."""

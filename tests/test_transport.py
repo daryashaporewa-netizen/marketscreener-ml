@@ -7,7 +7,7 @@ import pytest
 
 from schemas import make_idempotency_key
 from src.transport.mock_source import load_window
-from src.transport.publisher import Publisher
+from src.transport.publisher import Publisher, PublishOutcome
 
 
 FIXTURES_DIR = (
@@ -32,7 +32,7 @@ def test_first_delivery(publisher):
     window = load_window("ready")
     payload = load_payload("ready")
 
-    assert publisher.publish(payload, window) is True
+    assert publisher.publish(payload, window) == PublishOutcome.SENT
     assert publisher.count_results() == 1
 
 
@@ -43,7 +43,10 @@ def test_duplicate_delivery(publisher):
 
     publisher.publish(payload, window)
 
-    assert publisher.publish(payload, window) is False
+    assert (
+        publisher.publish(payload, window)
+        == PublishOutcome.SUPPRESSED_DUPLICATE
+    )
     assert publisher.count_results() == 1
 
 
@@ -54,11 +57,14 @@ def test_persistent_key(tmp_path):
     payload = load_payload("ready")
 
     publisher = Publisher(db_path)
-    assert publisher.publish(payload, window) is True
+    assert publisher.publish(payload, window) == PublishOutcome.SENT
 
     new_publisher = Publisher(db_path)
 
-    assert new_publisher.publish(payload, window) is False
+    assert (
+        new_publisher.publish(payload, window)
+        == PublishOutcome.SUPPRESSED_DUPLICATE
+    )
     assert new_publisher.count_results() == 1
 
 
@@ -67,7 +73,7 @@ def test_different_model_version(publisher):
     window = load_window("ready")
     payload = load_payload("ready")
 
-    assert publisher.publish(payload, window) is True
+    assert publisher.publish(payload, window) == PublishOutcome.SENT
 
     payload["model_version"] = "test-2"
     payload["idempotency_key"] = make_idempotency_key(
@@ -77,20 +83,34 @@ def test_different_model_version(publisher):
         payload["model_version"],
     )
 
-    assert publisher.publish(payload, window) is True
+    assert publisher.publish(payload, window) == PublishOutcome.SENT
     assert publisher.count_results() == 2
 
 
 # Диагностические ответы не публикуются
 @pytest.mark.parametrize(
-    "scenario",
-    ["warmup", "stale", "gap", "incomplete"],
+    "payload_scenario, window_scenario",
+    [
+        ("warmup", "warmup"),
+        ("stale", "stale"),
+        ("gap", "gap"),
+        ("incomplete", "incomplete"),
+        ("schema_error", "ready"),
+        ("model_error", "ready"),
+    ],
 )
-def test_non_ready_not_published(publisher, scenario):
-    window = load_window(scenario)
-    payload = load_payload(scenario)
+def test_non_ready_not_published(
+    publisher,
+    payload_scenario,
+    window_scenario,
+):
+    window = load_window(window_scenario)
+    payload = load_payload(payload_scenario)
 
-    assert publisher.publish(payload, window) is False
+    assert (
+        publisher.publish(payload, window)
+        == PublishOutcome.REJECTED_NOT_READY
+    )
     assert publisher.count_results() == 0
 
 
