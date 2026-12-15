@@ -126,8 +126,9 @@ class Publisher:
             )
             return
 
-        with sqlite3.connect(self.db_path) as metric_conn:
-            self._increment_metric(name, amount, conn=metric_conn)
+        with closing(sqlite3.connect(self.db_path)) as metric_conn:
+            with metric_conn:
+                self._increment_metric(name, amount, conn=metric_conn)
 
     def _log(self, event: str, **fields: object) -> None:
         """Пишет структурированное событие без содержимого payload."""
@@ -141,14 +142,12 @@ class Publisher:
         payload: dict,
         window: WindowEnvelope,
     ) -> tuple[ItemResult, float]:
-        delivery_latency = 0.0
+        delivery_started_at = self.clock()
 
         for attempt in range(1, self.retry_policy.max_attempts + 1):
-            started_at = self.clock()
             try:
                 result = self.receiver(payload, window)
             except TransientDeliveryError as error:
-                delivery_latency += self.clock() - started_at
                 self._increment_metric("transient_failures")
                 exhausted = attempt == self.retry_policy.max_attempts
                 self._log(
@@ -159,6 +158,7 @@ class Publisher:
                     max_attempts=self.retry_policy.max_attempts,
                 )
                 if exhausted:
+                    delivery_latency = self.clock() - delivery_started_at
                     self._increment_metric(
                         "delivery_latency_seconds_total",
                         delivery_latency,
@@ -175,7 +175,7 @@ class Publisher:
                 )
                 self.sleep(delay)
             except (PermanentDeliveryError, ValueError, AssertionError) as error:
-                delivery_latency += self.clock() - started_at
+                delivery_latency = self.clock() - delivery_started_at
                 self._increment_metric(
                     "delivery_latency_seconds_total",
                     delivery_latency,
@@ -188,7 +188,7 @@ class Publisher:
                 )
                 raise
             else:
-                delivery_latency += self.clock() - started_at
+                delivery_latency = self.clock() - delivery_started_at
                 return result, delivery_latency
 
         raise RuntimeError("Недостижимое состояние цикла retry")
@@ -215,26 +215,27 @@ class Publisher:
             )
             return False
 
-        with sqlite3.connect(self.db_path) as conn:
-            cursor = conn.execute(
-                """
-                INSERT INTO accepted_results (idempotency_key, payload)
-                VALUES (?, ?)
-                ON CONFLICT(idempotency_key) DO NOTHING
-                """,
-                (
-                    result.idempotency_key,
-                    result.model_dump_json(),
-                ),
-            )
-            inserted = cursor.rowcount == 1
-            outcome_metric = "accepted" if inserted else "duplicates"
-            self._increment_metric(outcome_metric, conn=conn)
-            self._increment_metric(
-                "delivery_latency_seconds_total",
-                delivery_latency,
-                conn=conn,
-            )
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            with conn:
+                cursor = conn.execute(
+                    """
+                    INSERT INTO accepted_results (idempotency_key, payload)
+                    VALUES (?, ?)
+                    ON CONFLICT(idempotency_key) DO NOTHING
+                    """,
+                    (
+                        result.idempotency_key,
+                        result.model_dump_json(),
+                    ),
+                )
+                inserted = cursor.rowcount == 1
+                outcome_metric = "accepted" if inserted else "duplicates"
+                self._increment_metric(outcome_metric, conn=conn)
+                self._increment_metric(
+                    "delivery_latency_seconds_total",
+                    delivery_latency,
+                    conn=conn,
+                )
 
         if inserted:
             self._log(

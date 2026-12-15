@@ -176,7 +176,7 @@ def test_reconnect_after_transient_error_with_bounded_backoff(tmp_path):
     assert metrics.accepted == 1
     assert metrics.retries == 2
     assert metrics.transient_failures == 2
-    assert metrics.delivery_latency_seconds_total == pytest.approx(0.6)
+    assert metrics.delivery_latency_seconds_total == pytest.approx(1.35)
     assert now[0] == pytest.approx(1.35)
 
 
