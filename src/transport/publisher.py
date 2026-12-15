@@ -1,16 +1,83 @@
+import json
+import logging
 import sqlite3
+import time
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
-from schemas import WindowEnvelope, WindowStatus
+from schemas import ItemResult, WindowEnvelope, WindowStatus
 from src.transport.mock_receiver import receive_result
+
+
+class TransientDeliveryError(Exception):
+    """Временная ошибка доставки, для которой разрешён повтор."""
+
+
+class PermanentDeliveryError(Exception):
+    """Неисправимая ошибка доставки, которую повторять нельзя."""
+
+
+@dataclass(frozen=True)
+class RetryPolicy:
+    """Ограниченная политика повторных попыток доставки."""
+
+    max_attempts: int = 3
+    initial_backoff_seconds: float = 0.1
+    backoff_multiplier: float = 2.0
+    max_backoff_seconds: float = 1.0
+
+    def __post_init__(self) -> None:
+        if self.max_attempts < 1:
+            raise ValueError("max_attempts должен быть не меньше 1")
+        if self.initial_backoff_seconds < 0:
+            raise ValueError(
+                "initial_backoff_seconds не может быть отрицательным"
+            )
+        if self.backoff_multiplier < 1:
+            raise ValueError("backoff_multiplier должен быть не меньше 1")
+        if self.max_backoff_seconds < 0:
+            raise ValueError("max_backoff_seconds не может быть отрицательным")
+
+    def delay_before_attempt(self, attempt: int) -> float:
+        """Возвращает задержку перед попыткой с номером больше единицы."""
+        delay = self.initial_backoff_seconds * (
+            self.backoff_multiplier ** (attempt - 2)
+        )
+        return min(delay, self.max_backoff_seconds)
+
+
+@dataclass(frozen=True)
+class DeliveryMetrics:
+    attempted: int = 0
+    accepted: int = 0
+    duplicates: int = 0
+    skipped: int = 0
+    retries: int = 0
+    transient_failures: int = 0
+    permanent_failures: int = 0
 
 
 class Publisher:
     """Локальная доставка результатов прогнозирования."""
 
-    def __init__(self, db_path: str | Path) -> None:
+    _METRIC_NAMES = tuple(DeliveryMetrics.__dataclass_fields__)
+
+    def __init__(
+        self,
+        db_path: str | Path,
+        *,
+        receiver: Callable[[dict, WindowEnvelope], ItemResult] = receive_result,
+        retry_policy: RetryPolicy | None = None,
+        sleep: Callable[[float], None] = time.sleep,
+        logger: logging.Logger | None = None,
+    ) -> None:
         self.db_path = Path(db_path)
+        self.receiver = receiver
+        self.retry_policy = retry_policy or RetryPolicy()
+        self.sleep = sleep
+        self.logger = logger or logging.getLogger(__name__)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
@@ -23,7 +90,80 @@ class Publisher:
                     payload TEXT NOT NULL
                 )
             """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS delivery_metrics (
+                    name TEXT PRIMARY KEY NOT NULL,
+                    value INTEGER NOT NULL DEFAULT 0
+                )
+            """)
+            conn.executemany(
+                """
+                INSERT INTO delivery_metrics (name, value)
+                VALUES (?, 0)
+                ON CONFLICT(name) DO NOTHING
+                """,
+                ((name,) for name in self._METRIC_NAMES),
+            )
             conn.commit()
+
+    def _increment_metric(self, name: str) -> None:
+        if name not in self._METRIC_NAMES:
+            raise ValueError(f"Неизвестная метрика доставки: {name}")
+
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            conn.execute(
+                "UPDATE delivery_metrics SET value = value + 1 WHERE name = ?",
+                (name,),
+            )
+            conn.commit()
+
+    def _log(self, event: str, **fields: object) -> None:
+        """Пишет структурированное событие без содержимого payload."""
+        record = {"component": "publisher", "event": event, **fields}
+        self.logger.info(
+            json.dumps(record, ensure_ascii=False, sort_keys=True)
+        )
+
+    def _receive_with_retry(
+        self,
+        payload: dict,
+        window: WindowEnvelope,
+    ) -> ItemResult:
+        for attempt in range(1, self.retry_policy.max_attempts + 1):
+            try:
+                return self.receiver(payload, window)
+            except TransientDeliveryError as error:
+                self._increment_metric("transient_failures")
+                exhausted = attempt == self.retry_policy.max_attempts
+                self._log(
+                    "delivery_transient_failure",
+                    attempt=attempt,
+                    error_type=type(error).__name__,
+                    exhausted=exhausted,
+                    max_attempts=self.retry_policy.max_attempts,
+                )
+                if exhausted:
+                    raise
+
+                delay = self.retry_policy.delay_before_attempt(attempt + 1)
+                self._increment_metric("retries")
+                self._log(
+                    "delivery_retry_scheduled",
+                    attempt=attempt + 1,
+                    delay_seconds=delay,
+                    max_attempts=self.retry_policy.max_attempts,
+                )
+                self.sleep(delay)
+            except (PermanentDeliveryError, ValueError, AssertionError) as error:
+                self._increment_metric("permanent_failures")
+                self._log(
+                    "delivery_permanent_failure",
+                    attempt=attempt,
+                    error_type=type(error).__name__,
+                )
+                raise
+
+        raise RuntimeError("Недостижимое состояние цикла retry")
 
     def publish(
         self,
@@ -31,9 +171,12 @@ class Publisher:
         window: WindowEnvelope,
     ) -> bool:
         """Сохраняет корректный прогноз, исключая дубликаты."""
-        result = receive_result(payload, window)
+        self._increment_metric("attempted")
+        result = self._receive_with_retry(payload, window)
 
         if result.status != WindowStatus.READY:
+            self._increment_metric("skipped")
+            self._log("delivery_skipped", status=result.status.value)
             return False
 
         with closing(sqlite3.connect(self.db_path)) as conn:
@@ -50,7 +193,16 @@ class Publisher:
             )
             conn.commit()
 
-            return cursor.rowcount == 1
+            inserted = cursor.rowcount == 1
+
+        if inserted:
+            self._increment_metric("accepted")
+            self._log("delivery_accepted", status=result.status.value)
+        else:
+            self._increment_metric("duplicates")
+            self._log("delivery_duplicate", status=result.status.value)
+
+        return inserted
 
     def count_results(self) -> int:
         """Возвращает количество принятых результатов."""
@@ -58,3 +210,15 @@ class Publisher:
             return conn.execute(
                 "SELECT COUNT(*) FROM accepted_results"
             ).fetchone()[0]
+
+    def get_metrics(self) -> DeliveryMetrics:
+        """Возвращает накопленные диагностические метрики доставки."""
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            rows = conn.execute(
+                "SELECT name, value FROM delivery_metrics"
+            ).fetchall()
+
+        values = {name: value for name, value in rows}
+        return DeliveryMetrics(
+            **{name: values.get(name, 0) for name in self._METRIC_NAMES}
+        )
