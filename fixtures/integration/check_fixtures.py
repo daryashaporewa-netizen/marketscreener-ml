@@ -9,6 +9,16 @@ from schemas import (
 
 fixtures = Path(__file__).resolve().parent
 
+expected_results = {
+    "ready.json": ("READY", "MODEL_PREDICTION"),
+    "warmup.json": ("WARMUP", "WARMUP_INSUFFICIENT_HISTORY"),
+    "stale.json": ("STALE", "STALE_AGE_EXCEEDED"),
+    "gap.json": ("GAP", "GAP_STEP_MISMATCH"),
+    "incomplete.json": ("INCOMPLETE", "BAR_NOT_CLOSED"),
+    "schema_error.json": ("SCHEMA_ERROR", "SCHEMA_BAD_SHAPE"),
+    "model_error.json": ("MODEL_ERROR", "MODEL_MISSING"),
+}
+
 # Проверяем выходные сообщения
 for path in sorted(fixtures.glob("*.json")):
     if path.name == "duplicate.json":
@@ -16,6 +26,13 @@ for path in sorted(fixtures.glob("*.json")):
 
     result = ItemResult.model_validate_json(path.read_text())
     result.assert_no_prediction()
+
+    expected_status, expected_reason = expected_results[path.name]
+    assert result.status == expected_status, f"{path.name}: unexpected status"
+    assert result.reason == expected_reason, f"{path.name}: unexpected reason"
+
+    if expected_status == "READY":
+        assert result.generatedAt >= result.windowEndTimestamp + 60_000
 
     print(f"{path.name}: OK")
 
