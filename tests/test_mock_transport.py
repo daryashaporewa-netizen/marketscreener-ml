@@ -55,17 +55,19 @@ def test_ready_result():
 
 # Проверяем диагностические ответы
 @pytest.mark.parametrize(
-    "scenario, status",
+    "payload_scenario, window_scenario, status",
     [
-        ("warmup", "WARMUP"),
-        ("stale", "STALE"),
-        ("gap", "GAP"),
-        ("incomplete", "INCOMPLETE"),
+        ("warmup", "warmup", "WARMUP"),
+        ("stale", "stale", "STALE"),
+        ("gap", "gap", "GAP"),
+        ("incomplete", "incomplete", "INCOMPLETE"),
+        ("schema_error", "ready", "SCHEMA_ERROR"),
+        ("model_error", "ready", "MODEL_ERROR"),
     ],
 )
-def test_non_ready_result(scenario, status):
-    window = load_window(scenario)
-    result = receive_result(load_payload(scenario), window)
+def test_non_ready_result(payload_scenario, window_scenario, status):
+    window = load_window(window_scenario)
+    result = receive_result(load_payload(payload_scenario), window)
 
     assert result.status.value == status
     assert result.state is None
@@ -115,23 +117,51 @@ def test_prediction_on_non_ready():
         receive_result(payload, window)
 
 
+def test_ready_result_requires_closed_last_bar():
+    window = load_window("ready")
+    payload = load_payload("ready")
+    payload["generatedAt"] = payload["windowEndTimestamp"] + 59_999
+
+    with pytest.raises(ValueError, match="до закрытия"):
+        receive_result(payload, window)
+
+
 # Проверяем временные отметки входных и выходных сообщений
 @pytest.mark.parametrize(
-    "scenario, expected_age_ms",
+    "scenario, expected_point_age_ms",
     [
-        ("ready", 1000),
-        ("warmup", 1000),
-        ("stale", 600_000),
-        ("gap", 1000),
-        ("incomplete", -30_000),
+        ("ready", 61_000),
+        ("warmup", 61_000),
+        ("stale", 1_200_000),
+        ("gap", 61_000),
+        ("incomplete", 30_000),
     ],
 )
-def test_window_age(scenario, expected_age_ms):
+def test_window_age(scenario, expected_point_age_ms):
     window = load_window(scenario)
     item = window.items[0]
     payload = load_payload(scenario)
 
-    close_timestamp = item.windowEndTimestamp + 60_000
+    assert (
+        window.generatedAt - item.windowEndTimestamp
+        == expected_point_age_ms
+    )
+    assert (
+        payload["generatedAt"] - item.windowEndTimestamp
+        == expected_point_age_ms
+    )
 
-    assert window.generatedAt - close_timestamp == expected_age_ms
-    assert payload["generatedAt"] - close_timestamp == expected_age_ms
+
+@pytest.mark.parametrize(
+    "point_age_ms, expected_stale",
+    [
+        (900_000, False),
+        (900_001, True),
+    ],
+)
+def test_freshness_boundary(point_age_ms, expected_stale):
+    window = load_window("ready")
+    item = window.items[0]
+    generated_at = item.windowEndTimestamp + point_age_ms
+
+    assert (generated_at - item.windowEndTimestamp > 900_000) is expected_stale

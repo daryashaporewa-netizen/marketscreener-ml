@@ -12,6 +12,7 @@ from src.transport.mock_receiver import receive_result
 from src.transport.publisher import (
     PermanentDeliveryError,
     Publisher,
+    PublishOutcome,
     RetryPolicy,
     TransientDeliveryError,
 )
@@ -39,7 +40,7 @@ def test_first_delivery(publisher):
     window = load_window("ready")
     payload = load_payload("ready")
 
-    assert publisher.publish(payload, window) is True
+    assert publisher.publish(payload, window) == PublishOutcome.SENT
     assert publisher.count_results() == 1
 
 
@@ -50,7 +51,10 @@ def test_duplicate_delivery(publisher):
 
     publisher.publish(payload, window)
 
-    assert publisher.publish(payload, window) is False
+    assert (
+        publisher.publish(payload, window)
+        == PublishOutcome.SUPPRESSED_DUPLICATE
+    )
     assert publisher.count_results() == 1
 
 
@@ -61,11 +65,14 @@ def test_persistent_key(tmp_path):
     payload = load_payload("ready")
 
     publisher = Publisher(db_path)
-    assert publisher.publish(payload, window) is True
+    assert publisher.publish(payload, window) == PublishOutcome.SENT
 
     new_publisher = Publisher(db_path)
 
-    assert new_publisher.publish(payload, window) is False
+    assert (
+        new_publisher.publish(payload, window)
+        == PublishOutcome.SUPPRESSED_DUPLICATE
+    )
     assert new_publisher.count_results() == 1
 
 
@@ -74,7 +81,7 @@ def test_different_model_version(publisher):
     window = load_window("ready")
     payload = load_payload("ready")
 
-    assert publisher.publish(payload, window) is True
+    assert publisher.publish(payload, window) == PublishOutcome.SENT
 
     payload["model_version"] = "test-2"
     payload["idempotency_key"] = make_idempotency_key(
@@ -84,20 +91,34 @@ def test_different_model_version(publisher):
         payload["model_version"],
     )
 
-    assert publisher.publish(payload, window) is True
+    assert publisher.publish(payload, window) == PublishOutcome.SENT
     assert publisher.count_results() == 2
 
 
 # Диагностические ответы не публикуются
 @pytest.mark.parametrize(
-    "scenario",
-    ["warmup", "stale", "gap", "incomplete"],
+    "payload_scenario, window_scenario",
+    [
+        ("warmup", "warmup"),
+        ("stale", "stale"),
+        ("gap", "gap"),
+        ("incomplete", "incomplete"),
+        ("schema_error", "ready"),
+        ("model_error", "ready"),
+    ],
 )
-def test_non_ready_not_published(publisher, scenario):
-    window = load_window(scenario)
-    payload = load_payload(scenario)
+def test_non_ready_not_published(
+    publisher,
+    payload_scenario,
+    window_scenario,
+):
+    window = load_window(window_scenario)
+    payload = load_payload(payload_scenario)
 
-    assert publisher.publish(payload, window) is False
+    assert (
+        publisher.publish(payload, window)
+        == PublishOutcome.REJECTED_NOT_READY
+    )
     assert publisher.count_results() == 0
 
 
@@ -168,7 +189,10 @@ def test_reconnect_after_transient_error_with_bounded_backoff(tmp_path):
         clock=clock,
     )
 
-    assert publisher.publish(load_payload("ready"), load_window("ready"))
+    assert (
+        publisher.publish(load_payload("ready"), load_window("ready"))
+        == PublishOutcome.SENT
+    )
     assert calls == 3
     assert delays == [0.25, 0.5]
     metrics = publisher.get_metrics()
@@ -235,10 +259,13 @@ def test_metrics_and_idempotency_survive_restart(tmp_path):
     payload = load_payload("ready")
 
     first_publisher = Publisher(db_path)
-    assert first_publisher.publish(payload, window) is True
+    assert first_publisher.publish(payload, window) == PublishOutcome.SENT
 
     restarted_publisher = Publisher(db_path)
-    assert restarted_publisher.publish(payload, window) is False
+    assert (
+        restarted_publisher.publish(payload, window)
+        == PublishOutcome.SUPPRESSED_DUPLICATE
+    )
 
     metrics = restarted_publisher.get_metrics()
     assert restarted_publisher.count_results() == 1
@@ -250,15 +277,16 @@ def test_metrics_and_idempotency_survive_restart(tmp_path):
 def test_result_and_accepted_metric_are_atomic(tmp_path):
     publisher = Publisher(tmp_path / "test.db")
 
-    with sqlite3.connect(publisher.db_path) as conn:
-        conn.execute("""
-            CREATE TRIGGER reject_accepted_metric
-            BEFORE UPDATE OF value ON delivery_metrics
-            WHEN OLD.name = 'accepted'
-            BEGIN
-                SELECT RAISE(ABORT, 'metric update failed');
-            END
-        """)
+    with closing(sqlite3.connect(publisher.db_path)) as conn:
+        with conn:
+            conn.execute("""
+                CREATE TRIGGER reject_accepted_metric
+                BEFORE UPDATE OF value ON delivery_metrics
+                WHEN OLD.name = 'accepted'
+                BEGIN
+                    SELECT RAISE(ABORT, 'metric update failed');
+                END
+            """)
 
     with pytest.raises(sqlite3.IntegrityError, match="metric update failed"):
         publisher.publish(load_payload("ready"), load_window("ready"))

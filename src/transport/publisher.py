@@ -4,6 +4,7 @@ import sqlite3
 import time
 from contextlib import closing
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 from typing import Callable
 
@@ -58,6 +59,12 @@ class DeliveryMetrics:
     transient_failures: int = 0
     permanent_failures: int = 0
     delivery_latency_seconds_total: float = 0.0
+
+
+class PublishOutcome(str, Enum):
+    SENT = "SENT"
+    SUPPRESSED_DUPLICATE = "SUPPRESSED_DUPLICATE"
+    REJECTED_NOT_READY = "REJECTED_NOT_READY"
 
 
 class Publisher:
@@ -197,7 +204,7 @@ class Publisher:
         self,
         payload: dict,
         window: WindowEnvelope,
-    ) -> bool:
+    ) -> PublishOutcome:
         """Сохраняет корректный прогноз, исключая дубликаты."""
         self._increment_metric("attempted")
         result, delivery_latency = self._receive_with_retry(payload, window)
@@ -213,7 +220,7 @@ class Publisher:
                 status=result.status.value,
                 delivery_latency_seconds=delivery_latency,
             )
-            return False
+            return PublishOutcome.REJECTED_NOT_READY
 
         with closing(sqlite3.connect(self.db_path)) as conn:
             with conn:
@@ -243,14 +250,15 @@ class Publisher:
                 status=result.status.value,
                 delivery_latency_seconds=delivery_latency,
             )
-        else:
-            self._log(
-                "delivery_duplicate",
-                status=result.status.value,
-                delivery_latency_seconds=delivery_latency,
-            )
+            return PublishOutcome.SENT
 
-        return inserted
+        self._log(
+            "delivery_duplicate",
+            status=result.status.value,
+            delivery_latency_seconds=delivery_latency,
+        )
+
+        return PublishOutcome.SUPPRESSED_DUPLICATE
 
     def count_results(self) -> int:
         """Возвращает количество принятых результатов."""

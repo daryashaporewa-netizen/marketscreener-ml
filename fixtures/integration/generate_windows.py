@@ -65,7 +65,7 @@ def make_window(
 scenarios = {
     "ready": make_window(),
     "warmup": make_window(num_points=30),
-    "stale": make_window(age_ms=600_000),
+    "stale": make_window(age_ms=20 * MINUTE_MS - MINUTE_MS),
     "gap": make_window(gap=True),
     "incomplete": make_window(
         closed=False,

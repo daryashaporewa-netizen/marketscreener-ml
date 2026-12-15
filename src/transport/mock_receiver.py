@@ -3,6 +3,7 @@ from schemas import (
     WindowEnvelope,
     WindowStatus,
     DirectionPrediction,
+    MINUTE_MS,
     make_idempotency_key,
 )
 
@@ -34,6 +35,12 @@ def receive_result(
     result.assert_no_prediction()
 
     if result.status == WindowStatus.READY:
+        if (
+            result.generatedAt is None
+            or result.generatedAt < result.windowEndTimestamp + MINUTE_MS
+        ):
+            raise ValueError("READY сформирован до закрытия последней свечи")
+
         prediction = DirectionPrediction(
             state=result.state,
             confidence=result.confidence,
