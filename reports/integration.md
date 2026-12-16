@@ -38,8 +38,14 @@ Latency измеряет полное время от начала первой 
 Проверка:
 
 ```bash
-PYTHONPATH=.venv:. .venv/bin/pytest tests/test_mock_transport.py tests/test_transport.py
+python -m fixtures.integration.check_fixtures
+python -m pytest tests/test_mock_transport.py tests/test_transport.py -q
 ```
+
+Повторная проверка от 16.12.2026 с общей схемой
+`src/service/schemas.py` из PR #43: все fixtures прошли проверку,
+49 автоматических тестов INT-01–04 пройдены успешно
+в окружении Python 3.11.
 
 Тесты покрывают успешную доставку после временной ошибки, ограничение
 числа попыток и backoff, полную latency повторных попыток и ожидания,
