@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from schemas import (
+from src.service.schemas import (
     WindowEnvelope,
     WindowItem,
     FEATURE_COLUMNS,

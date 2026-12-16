@@ -8,7 +8,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Callable
 
-from schemas import ItemResult, WindowEnvelope, WindowStatus
+from src.service.schemas import ItemResult, WindowEnvelope, WindowStatus
 from src.transport.mock_receiver import receive_result
 
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from schemas import make_idempotency_key
+from src.service.schemas import make_idempotency_key
 from src.transport.mock_source import load_window
 from src.transport.mock_receiver import receive_result
 from src.transport.publisher import (
