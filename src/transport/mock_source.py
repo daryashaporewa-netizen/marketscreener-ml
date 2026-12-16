@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from schemas import WindowEnvelope
+from src.service.schemas import WindowEnvelope
 
 
 FIXTURES_DIR = (

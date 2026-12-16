@@ -1,4 +1,4 @@
-from schemas import (
+from src.service.schemas import (
     ItemResult,
     WindowEnvelope,
     WindowStatus,
