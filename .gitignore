@@ -239,3 +239,10 @@ __marimo__/
 !.env.example
 /private/
 .DS_Store
+
+# роль API: локально генерируемые файлы (создаёт conftest + fixtures/generate.py)
+fixtures/*.json
+manifests/model-manifest.json
+artifacts/*.npz
+.state/
+.pytest_cache/
