@@ -34,7 +34,7 @@ def main() -> None:
         artifact_path,
         coef=coef,
         intercept=intercept,
-        feature_names=np.array(builder.feature_names, dtype=object),
+        feature_names=np.array(builder.feature_names),
         classes=np.array([-1, 0, 1]),
         library_version=np.str_(np.__version__),
     )

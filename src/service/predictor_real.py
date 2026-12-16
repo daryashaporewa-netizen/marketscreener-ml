@@ -7,6 +7,7 @@ from src.service.feature_builder import FeatureBuilder
 from src.service.model_loader import LoadedModel
 from src.service.schemas import (
     CLASS_NAMES,
+    CLASS_TO_CODE,
     CODE_TO_CLASS,
     Reason,
     DirectionPrediction,
