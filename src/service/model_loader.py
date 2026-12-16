@@ -64,7 +64,7 @@ def load_model_manifest(manifest_path: str) -> dict[str, Any]:
         except json.JSONDecodeError as exc:
             raise ModelLoadError(
                 Reason.MODEL_SCHEMA_INCOMPATIBLE,
-                {"why": "model-manifest.json невалидный JSON", "error": str(exc)},
+                {"why": "model-manifest.json невалидный JSON"},
             ) from exc
     if not isinstance(manifest, dict):
         raise ModelLoadError(
@@ -211,7 +211,8 @@ def _load_by_format(fmt: str, path: str) -> tuple[Any, list[str], str | None]:
     except Exception as exc:
         raise ModelLoadError(
             Reason.MODEL_LOAD_FAILED,
-            {"why": "исключение при загрузке артефакта", "format": fmt, "error": str(exc)},
+            {"why": "ошибка при загрузке артефакта", "format": fmt,
+             "error_type": type(exc).__name__},
         ) from exc
 
     raise ModelLoadError(
@@ -297,7 +298,7 @@ def warmup_check(model: LoadedModel, builder: Any, sample_window: np.ndarray) ->
     except Exception as exc:
         raise ModelLoadError(
             Reason.MODEL_PREDICT_FAILED,
-            {"why": "провалился прогрев модели", "error": str(exc)},
+            {"why": "провалился прогрев модели", "error_type": type(exc).__name__},
         ) from exc
 
     arr = np.asarray(proba)

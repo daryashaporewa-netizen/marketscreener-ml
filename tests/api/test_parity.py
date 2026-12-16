@@ -73,9 +73,10 @@ def test_offline_probabilities_are_valid(name, real_settings):
 def test_wall_clock_does_not_change_prediction(real_settings):
     payload = load_fixture("ready_up_a.json")
     last_ts = payload["items"][0]["windowEndTimestamp"]
+    issued = payload["generatedAt"]
 
-    base = _offline(payload, real_settings, now_ms=last_ts + 61_000)[2]
-    later = _offline(payload, real_settings, now_ms=last_ts + 600_000)[2]
+    base = _offline(payload, real_settings, now_ms=max(issued, last_ts + 61_000))[2]
+    later = _offline(payload, real_settings, now_ms=last_ts + 800_000)[2]
 
     assert base.state == later.state
     assert abs(base.confidence - later.confidence) <= TOL

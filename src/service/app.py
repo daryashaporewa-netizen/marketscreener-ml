@@ -31,6 +31,7 @@ from src.service.schemas import (
 from src.service.validation import (
     ValidationContext,
     WindowRejected,
+    check_envelope_freshness,
     validate_envelope,
     validate_window,
 )
@@ -120,7 +121,7 @@ def create_app(settings: Settings | None = None, *, now_fn: Callable[[], int] | 
 
     @app.exception_handler(Exception)
     async def _unhandled(request: Request, exc: Exception) -> JSONResponse:
-        log_event(logger, 50, "unhandled error", error=type(exc).__name__, detail=str(exc))
+        log_event(logger, 50, "unhandled error", error=type(exc).__name__)
         return JSONResponse(
             status_code=503,
             content={
@@ -262,14 +263,14 @@ def _predict_for(win: Any, state: AppState, settings: Settings, idx: int) -> Ite
         pred = state.predictor.predict(win.array)
         pred.check_self_consistent()
     except Exception as exc:
-        log_event(logger, 40, "predict failed", error=type(exc).__name__, detail=str(exc),
+        log_event(logger, 40, "predict failed", error=type(exc).__name__,
                   symbol=win.symbol, processing_id=processing_id)
         return failure_result(
             WindowStatus.MODEL_ERROR, Reason.MODEL_PREDICT_FAILED,
             symbol=win.symbol, window_start_ms=win.window_start_ms,
             window_end_ms=win.window_end_ms, num_points=win.num_points,
             model_version=getattr(state.predictor, "model_version", None),
-            details={"error": str(exc)}, generated_at=generated_at,
+            details={"error_type": type(exc).__name__}, generated_at=generated_at,
             processing_id=processing_id,
         )
 
@@ -310,7 +311,7 @@ def _handle_ds_bytes(body: bytes, state: AppState, settings: Settings, started: 
             content={
                 "schema_version": settings.schema_version,
                 "error": "MALFORMED_BODY",
-                "detail": {"why": "тело не разбирается как JSON", "error": str(exc)},
+                "detail": {"why": "тело не разбирается как JSON"},
                 "results": [],
             },
         )
@@ -346,6 +347,19 @@ def _handle_ds_bytes(body: bytes, state: AppState, settings: Settings, started: 
         return _respond(results, settings, state, started)
 
     ctx = ValidationContext.from_settings(settings, now_ms=state.now_fn())
+
+    if ext.generatedAt is not None:
+        try:
+            check_envelope_freshness(ext.generatedAt, ctx)
+        except WindowRejected as exc:
+            for t in tr.items:
+                results.append(failure_result(
+                    exc.status, exc.reason, symbol=getattr(t, "symbol", None),
+                    details=exc.details, generated_at=state.now_fn(),
+                    processing_id=_make_processing_id(getattr(t, "index", 0)),
+                ))
+            return _respond(results, settings, state, started)
+
     for t in tr.items:
         if t.source_status is not None and t.item is None:
             results.append(failure_result(

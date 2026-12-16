@@ -218,7 +218,7 @@ def _check_rows_and_warmup(item: WindowItem, ctx: ValidationContext) -> np.ndarr
     except (TypeError, ValueError) as exc:
         raise WindowRejected(
             WindowStatus.SCHEMA_ERROR, Reason.SCHEMA_BAD_DTYPE,
-            {"why": "не удалось привести к float64", "error": str(exc)},
+            {"why": "не удалось привести к float64"},
         ) from exc
 
     if array.shape != (ctx.lookback_steps, len(ctx.feature_columns)):

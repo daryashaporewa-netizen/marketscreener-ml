@@ -220,7 +220,8 @@ def test_warmup_failure_is_model_predict_failed(pair):
         Reason.MODEL_PREDICT_FAILED,
         lambda: warmup_check(model, _WrongBuilder(), window),
     )
-    assert err.details.get("error")
+    assert err.details.get("error_type")
+    assert "error" not in err.details
 
 
 def test_warmup_passes_with_matching_builder(pair):
