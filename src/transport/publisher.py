@@ -3,7 +3,7 @@ from contextlib import closing
 from enum import Enum
 from pathlib import Path
 
-from schemas import WindowEnvelope, WindowStatus
+from src.service.schemas import WindowEnvelope, WindowStatus
 from src.transport.mock_receiver import receive_result
 
 

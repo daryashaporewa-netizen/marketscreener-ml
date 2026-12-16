@@ -170,26 +170,26 @@ python -m pytest tests/test_mock_transport.py -q
 
 ### Воспроизведение
 
-Версия SQLite в локальном окружении: 3.50.4.
+Версия SQLite в локальном окружении: 3.45.1.
 
 Команды выполняются из корневой директории проекта.
 
 ```bash
-PYTHONPATH=.venv python -m pytest tests/test_transport.py -v
+python -m pytest tests/test_transport.py -v
 ```
 
 Совместная проверка INT-01, INT-02 и INT-03:
 
 ```bash
-PYTHONPATH=.venv python fixtures/integration/check_fixtures.py
-PYTHONPATH=.venv python -m pytest tests/test_mock_transport.py tests/test_transport.py -q
+python -m fixtures.integration.check_fixtures
+python -m pytest tests/test_mock_transport.py tests/test_transport.py -q
 ```
 
 ### Результаты проверки
 
-Дата повторной проверки: 15.12.2026.
+Дата повторной проверки: 16.12.2026.
 
-- Все доступные тесты INT-02 и INT-03 пройдены.
+- Все 43 теста INT-02 и INT-03 пройдены с общей схемой API.
 - Повторная проверка INT-01: All checks passed.
 
 Проверены первая и повторная доставка, сохранение ключа
@@ -206,7 +206,7 @@ PYTHONPATH=.venv python -m pytest tests/test_mock_transport.py tests/test_transp
 
 - SQLite используется в локальном интеграционном контуре.
 - Реальная сетевая доставка пока не проверена.
-- Используется предварительная схема API.
+- Используется общая схема `src/service/schemas.py`.
 - Политика обработки пересчитанного RD требует согласования.
 - SCHEMA_ERROR и MODEL_ERROR возвращают `REJECTED_NOT_READY`
   и не сохраняются.
