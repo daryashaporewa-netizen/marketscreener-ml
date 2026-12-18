@@ -1,0 +1,21 @@
+{
+  "symbol": "TEST",
+  "timeframe": "1m",
+  "windowStartTimestamp": 1790809020000,
+  "windowEndTimestamp": 1790812800000,
+  "numPoints": 64,
+  "status": "STALE",
+  "reason": "STALE_AGE_EXCEEDED",
+  "details": {},
+  "state": null,
+  "confidence": null,
+  "probabilities": null,
+  "schema_version": "internal-1m/1",
+  "feature_schema_version": "test-1",
+  "model_version": "test-1",
+  "label_definition_version": "test-1",
+  "dataset_manifest_hash": null,
+  "processing_id": "test-stale-001",
+  "idempotency_key": null,
+  "generatedAt": 1790814000000
+}
