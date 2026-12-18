@@ -1,0 +1,9 @@
+Python: 3.11.18 (main, Nov 24 2026, 05:04:59) [GCC 12.2.0]
+NumPy: 2.2.1
+Pydantic: 2.10.4
+pytest: 8.3.4
+FastAPI: 0.115.6
+httpx: 0.28.1
+uvicorn: 0.34.0
+joblib: 1.4.2
+No broken requirements found.
