@@ -162,6 +162,35 @@ def test_window_bounds_not_matching_last_point():
                   WindowStatus.SCHEMA_ERROR, Reason.SCHEMA_WINDOW_BOUNDS)
 
 
+def test_freshness_boundary_at_limit():
+    item = good_item()
+    ctx = make_ctx(
+        max_window_age_ms=900_000,
+        now_ms=int(item.windowEndTimestamp) + 900_000,
+    )
+
+    win = validate_window(item, ctx)
+
+    assert win.symbol == "SYNTH-A"
+    assert win.num_points == LOOKBACK_STEPS
+
+
+def test_freshness_boundary_over_limit():
+    item = good_item()
+    ctx = make_ctx(
+        max_window_age_ms=900_000,
+        now_ms=int(item.windowEndTimestamp) + 900_001,
+    )
+
+    exc = expect_reject(
+        lambda: validate_window(item, ctx),
+        WindowStatus.STALE,
+        Reason.STALE_AGE_EXCEEDED,
+    )
+
+    assert exc.details["age_ms"] == 900_001
+    assert exc.details["max_age_ms"] == 900_000
+
 def test_stale_age_exceeded():
     item = good_item()
     old = BASE_TS - 10_000_000
