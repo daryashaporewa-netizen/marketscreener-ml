@@ -25,7 +25,7 @@ Build command: docker build --pull=false --no-cache --tag qa-lab/int-chain-pr42:
 Build context contains only Dockerfile and requirements.lock.txt.
 Environment verification:
 Environment check log: environment-check.txt
-Environment check SHA256: A9C232D94D6CC8185E0ABB90E23E73209AA6343B3C090D4EF5123276BD66E92F
+Environment check SHA256: C7C87D2A69FF3A8FF01268E58CA0339EABF3AA1386B22E3425F36BA54188E65E
 pip check: No broken requirements found.
 Verified package versions:
 Python 3.11.18; NumPy 2.2.1; Pydantic 2.10.4; pytest 8.3.4;
