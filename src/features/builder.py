@@ -1,4 +1,4 @@
-﻿"""ML-02: причинный (causal) feature builder — единый для обучения и инференса.
+"""ML-02: причинный (causal) feature builder — единый для обучения и инференса.
 
 Контракт (docs/contracts.md, API-01): окно = последние 64 бара, 6 колонок в
 фиксированном порядке [rd_value, open, high, low, close, volume], строки от

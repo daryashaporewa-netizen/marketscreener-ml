@@ -57,7 +57,7 @@
     "BUY_HOLD": 1
   },
   "library": "xgboost",
-  "library_version": "3.4.1",
+  "library_version": "3.2.0",
   "class_weight": "soft {1.25, 1.0, 1.25}",
   "rd_mode": "on",
   "rd_training": "noise_25pct_sigma_0.3",
@@ -85,5 +85,6 @@
   "notes": "RD-noise training: 25% of train rows with N(0, 0.3*sigma) noise on RD features. Robust to RD recalculation/drift (API rdProvenance: RD available ~20s after bar close, may be recalculated). Feature order = computation order (matches model.feature_names_in_).",
   "training_script": "scripts/train_e9.py (see docs/technical-decisions.md §E9)",
   "training_command": "python -X utf8 scripts/train_e9.py --config configs/training.yaml",
-  "training_notes": "E9 = XGB tuned + RD-noise 25%. Full experiment script: run_e9_e10.py (Moscow). src/train.py = LGBM baseline pipeline (compatibility). E9 training: 33 features (sorted order), 1200 trees, lr=0.03, depth=6, RD-noise N(0, 0.3*sigma) on 25% train rows."
+  "training_notes": "E9 = XGB tuned + RD-noise 25%. Full experiment script: run_e9_e10.py (Moscow). src/train.py = LGBM baseline pipeline (compatibility). E9 training: 33 features (sorted order), 1200 trees, lr=0.03, depth=6, RD-noise N(0, 0.3*sigma) on 25% train rows.",
+  "artifact": "artifacts/model_E9.joblib"
 }

@@ -58,10 +58,19 @@ def main() -> None:
     feat_df = build_features_df(df, feat_names=feat_names, rd_mode="on")
     print(f"Features built in {time.time()-t0:.1f}s", flush=True)
 
-    # Time-based split 70/15/15
+    # Time-based split from config (60/20/20, embargo_bars=11)
+    import yaml
+    with open(os.path.join(os.path.dirname(__file__), "..", args.config), "r", encoding="utf-8") as f:
+        config = yaml.safe_load(f)
+    split_cfg = config.get("split", {})
+    train_frac = split_cfg.get("train_frac", 0.6)
+    val_frac = split_cfg.get("val_frac", 0.2)
+    embargo_bars = split_cfg.get("embargo_bars", 11)
+    print(f"Split config: train={train_frac}, val={val_frac}, embargo={embargo_bars}", flush=True)
+
     n = len(feat_df)
-    train_end = int(n * 0.70)
-    val_end = int(n * 0.85)
+    train_end = int(n * train_frac)
+    val_end = int(n * (train_frac + val_frac))
     train = feat_df.iloc[:train_end]
     val = feat_df.iloc[train_end:val_end]
     test = feat_df.iloc[val_end:]
@@ -109,7 +118,13 @@ def main() -> None:
 
     os.makedirs(os.path.dirname(args.output), exist_ok=True)
     model.save_model(args.output)
-    print(f"Model saved: {args.output}", flush=True)
+    print(f"Model saved (XGBoost JSON): {args.output}", flush=True)
+
+    # Step 2: Export to joblib (the artifact referenced by model-manifest.json)
+    # The final deliverable is artifacts/model_E9.joblib (sklearn-compatible adapter).
+    # See scripts/export_e9_joblib.py for the export procedure.
+    # SHA-256 of the joblib is recorded in manifests/model-manifest.json.
+    print("NOTE: final artifact = artifacts/model_E9.joblib (see export_e9_joblib.py)", flush=True)
 
     # Evaluate
     X_test = test[feat_names].values
