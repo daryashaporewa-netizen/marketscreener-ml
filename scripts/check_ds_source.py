@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import statistics
 import sys
 import time
 from pathlib import Path
@@ -30,6 +31,18 @@ from src.service.validation import (
 BLOCKER = "BLOCKER"
 MISMATCH = "MISMATCH"
 NOTE = "NOTE"
+
+# Пункт 2 ревью: проверка идёт в reference/default mode, а не в настройках
+# работающего сервиса. Значения совпадают с дефолтами config.py на момент
+# правки; баннер печатает их явно, чтобы вывод нельзя было принять за прод-конфиг.
+REFERENCE_VALIDATION = {
+    "max_window_age_ms": 900_000,
+    "clock_skew_ms": 0,
+    "rd_lag_ms": 0,
+    "require_closed_confirmation": False,
+    "require_explicit_timestamps": False,
+    "trust_source_ready": False,
+}
 
 findings: list[tuple[str, str, str]] = []
 
@@ -74,10 +87,9 @@ def check_top_level(raw: Any) -> None:
         extra = [k for k in keys if k not in known]
         if extra:
             add(NOTE, "неизвестные поля items[]",
-                f"{extra} — адаптер их игнорирует (extra=ignore), это не ошибка. "
-                "Если поле несёт семантику (например происхождение или лаг RD), "
-                "его содержание нужно разобрать отдельно: контракт его не теряет, "
-                "но и не использует")
+                f"{extra} — вне нашего контракта, адаптер игнорирует (extra=ignore), "
+                "это не ошибка. Поле rdProvenance разбирается отдельно ниже "
+                "(расчёт лага RD); остальные поля семантику не несут")
 
 
 def check_envelope_fields(raw: dict) -> None:
@@ -148,7 +160,11 @@ def check_item(i: int, it: Any) -> None:
 
     st = it.get("state")
     if st is None:
-        add(NOTE, f"{label}.state", "отсутствует — трактуется как READY без декларации")
+        add(NOTE, f"{label}.state",
+            "отсутствует — адаптер трактует как READY И выставит "
+            "lastBarClosed=True/lastBarComplete=True НЕЗАВИСИМО от "
+            "trust_source_ready (contract_ds.py: not state_str → closed=True). "
+            "Это допущение о готовности данных, а не подтверждение закрытости")
     elif str(st).strip().upper() not in ("READY", "WARMUP"):
         add(BLOCKER, f"{label}.state",
             f"значение {val(st)} адаптер не знает: принимает только READY/WARMUP, "
@@ -229,6 +245,85 @@ def check_item(i: int, it: Any) -> None:
             "Валидатор отвергнет окно по SCHEMA_BAD_FINITE")
 
 
+def check_rd_provenance(raw: dict) -> None:
+    """Пункт 1 ревью: извлечь rdProvenance и посчитать лаг RD по точкам.
+
+    Лаг = availableAt - расчётное закрытие бара i (windowStart + i*60000 + 60000).
+    Отрицательный лаг = RD объявлен доступным до закрытия свечи.
+    """
+    items = raw.get("items")
+    if not isinstance(items, list):
+        return
+    lags: list[float] = []
+    modes: dict[str, int] = {}
+    versions: dict[str, int] = {}
+    length_bad = 0
+    per_symbol: list[tuple[str, float, float, float]] = []
+
+    for it in items:
+        if not isinstance(it, dict):
+            continue
+        prov = it.get("rdProvenance")
+        if not isinstance(prov, list):
+            continue
+        ws = it.get("windowStartTimestamp")
+        if ws is None:
+            continue
+        try:
+            ws_i = int(ws)
+        except (TypeError, ValueError):
+            continue
+        if len(prov) != (it.get("expectedPoints") or LOOKBACK_STEPS):
+            length_bad += 1
+        sym_lags: list[float] = []
+        for i, p in enumerate(prov):
+            if not isinstance(p, dict):
+                continue
+            modes[str(p.get("observationMode"))] = modes.get(
+                str(p.get("observationMode")), 0) + 1
+            versions[str(p.get("rdVersion"))] = versions.get(
+                str(p.get("rdVersion")), 0) + 1
+            avail = p.get("availableAt")
+            if avail is None:
+                continue
+            try:
+                close = ws_i + i * MINUTE_MS + MINUTE_MS
+                lag = int(avail) - close
+            except (TypeError, ValueError):
+                continue
+            lags.append(lag)
+            sym_lags.append(lag)
+        if sym_lags:
+            per_symbol.append((str(it.get("symbol")), min(sym_lags),
+                               statistics.median(sym_lags), max(sym_lags)))
+
+    if not lags:
+        add(NOTE, "rdProvenance", "нет записей происхождения RD — лаг не измеряется")
+        return
+
+    neg = sum(1 for x in lags if x < 0)
+    late = sum(1 for x in lags if x > MINUTE_MS)
+    add(NOTE, "rdProvenance: лаг RD (мс)",
+        f"точек={len(lags)}  min={round(min(lags))}  "
+        f"медиана={round(statistics.median(lags))}  max={round(max(lags))}  "
+        f"среднее={round(statistics.mean(lags))}  "
+        f"отрицательных (RD раньше закрытия)={neg}  позже следующего бара (>{MINUTE_MS})={late}")
+    add(NOTE, "rdProvenance: observationMode", str(modes))
+    add(NOTE, "rdProvenance: rdVersion", str(versions))
+    if length_bad:
+        add(MISMATCH, "rdProvenance: длина",
+            f"{length_bad} окон: len(rdProvenance) != expectedPoints")
+    spread = {tuple(round(x) for x in (lo, md, hi)) for _, lo, md, hi in per_symbol}
+    if len(per_symbol) > 1 and len(spread) == 1:
+        add(NOTE, "rdProvenance: по инструментам",
+            f"лаг идентичен по всем {len(per_symbol)} символам окна → provenance "
+            "генерируется централизованно, не независимо по инструментам")
+    else:
+        for sym, lo, md, hi in per_symbol:
+            add(NOTE, f"rdProvenance: {sym}",
+                f"min={round(lo)}  медиана={round(md)}  max={round(hi)}")
+
+
 def run_translation(raw: dict, trust: bool) -> contract_ds.TranslationResult:
     env = ExternalEnvelope.model_validate(raw)
     return contract_ds.translate(env, trust_source_ready=trust)
@@ -264,11 +359,11 @@ def run_validation(items: list[WindowItem], raw: dict, now_ms: int,
 
     ctx = ValidationContext(
         allowed_symbols=frozenset(symbols) if allow_any_symbol else frozenset(),
-        max_window_age_ms=900_000,
-        clock_skew_ms=0,
-        rd_lag_ms=0,
-        require_closed_confirmation=False,
-        require_explicit_timestamps=False,
+        max_window_age_ms=REFERENCE_VALIDATION["max_window_age_ms"],
+        clock_skew_ms=REFERENCE_VALIDATION["clock_skew_ms"],
+        rd_lag_ms=REFERENCE_VALIDATION["rd_lag_ms"],
+        require_closed_confirmation=REFERENCE_VALIDATION["require_closed_confirmation"],
+        require_explicit_timestamps=REFERENCE_VALIDATION["require_explicit_timestamps"],
         now_ms=now_ms,
         timeframe=TIMEFRAME,
         lookback_steps=LOOKBACK_STEPS,
@@ -345,6 +440,9 @@ def main() -> int:
     print(f"now_ms = {now_ms}"
           + (" (задан явно)" if args.now_ms is not None else " (системное время)"))
     print("режим: только чтение, схема и валидатор не изменяются")
+    print("режим валидации: REFERENCE/DEFAULT (не настройки работающего сервиса):")
+    for k, v in REFERENCE_VALIDATION.items():
+        print(f"    {k}={v}")
     print("=" * 78)
 
     check_top_level(raw)
@@ -353,6 +451,7 @@ def main() -> int:
         if isinstance(raw.get("items"), list):
             for i, it in enumerate(raw["items"]):
                 check_item(i, it)
+        check_rd_provenance(raw)
 
         ga = raw.get("generatedAt")
         ga_unusable = isinstance(ga, str) or (ga is not None and not isinstance(ga, int))
