@@ -106,7 +106,10 @@ def test_e9_predict_proba_shape_and_validity():
 
 
 def test_e9_confidence_computation():
-    """Confidence = max(proba) - 1/3 (margin over uniform)."""
+    """Confidence = proba[argmax] (probability of predicted class).
+
+    Matches src/infer.py:199 and API RealDirectionPredictor.
+    """
     from src.features.builder import ALL_FEATURE_NAMES, build_features
 
     m = _load_e9()
@@ -127,9 +130,17 @@ def test_e9_confidence_computation():
     X = np.array([[feats[name] for name in ALL_FEATURE_NAMES]])
 
     proba = m.predict_proba(X)
-    confidence = float(np.max(proba) - 1.0 / 3.0)
-    assert -1.0 / 3.0 <= confidence <= 2.0 / 3.0
     pred = m.predict(X)
+    # confidence = probability of the predicted class (matches infer.py)
+    pred_idx = {"SELL_HOLD": 0, "NEUTRAL": 1, "BUY_HOLD": 2}[
+        {0: "SELL_HOLD", 1: "NEUTRAL", 2: "BUY_HOLD"}[int(pred[0]) + 1]
+    ]
+    confidence = float(proba[0][pred_idx])
+    # Must equal max(proba) since pred = argmax
+    assert confidence == float(np.max(proba[0])), (
+        f"confidence {confidence} != max(proba) {float(np.max(proba[0]))}"
+    )
+    assert 0.0 <= confidence <= 1.0
     assert pred[0] in [-1, 0, 1]
 
 
