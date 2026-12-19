@@ -271,8 +271,20 @@ def _load_npz_linear(path: str) -> tuple[Any, list[str], str | None]:
 def _load_joblib(path: str) -> tuple[Any, list[str], str | None]:
     import joblib
 
-    estimator = joblib.load(path)
+    try:
+        estimator = joblib.load(path)
+    except AttributeError as exc:
+        if "XGBAdapter" not in str(exc):
+            raise
+        estimator = _load_joblib_with_adapter_shim(joblib, path)
+
     names = list(getattr(estimator, "feature_names_in_", []))
+    if not names:
+        raise ModelLoadError(
+            Reason.MODEL_SCHEMA_INCOMPATIBLE,
+            {"why": "у загруженной модели нет feature_names_in_ — "
+                    "нельзя сверить порядок признаков с билдером"},
+        )
     version = None
     try:
         import sklearn
@@ -280,6 +292,50 @@ def _load_joblib(path: str) -> tuple[Any, list[str], str | None]:
     except Exception:
         pass
     return estimator, names, version
+
+
+class _XGBAdapterShim:
+    """Временная замена __main__.XGBAdapter из scripts/export_e9_joblib.py.
+
+    Артефакт E9 сериализован через joblib-обёртку кастомного класса, который
+    определён только в scripts/ роли ML (не в src/). pickle хранит его как
+    '__main__.XGBAdapter', поэтому прямой joblib.load падает. Класс-заглушка
+    обязан повторять методы оригинала; расхождение поймает warmup_check и
+    сверка предсказаний в parity-тесте. Постоянное решение — перенести класс
+    в src/, после чего эту заглушку удалить.
+    """
+
+    def __init__(self, model: Any, feature_names: Any) -> None:
+        self._model = model
+        self.feature_names_in_ = feature_names
+        self.classes_ = np.array([-1, 0, 1])
+
+    def predict_proba(self, X: Any) -> Any:
+        X = np.asarray(X, dtype=np.float64)
+        if X.ndim == 1:
+            X = X.reshape(1, -1)
+        return self._model.predict_proba(X)
+
+    def predict(self, X: Any) -> Any:
+        proba = self.predict_proba(X)
+        idx = np.argmax(proba, axis=1)
+        return self.classes_[idx]
+
+
+def _load_joblib_with_adapter_shim(joblib: Any, path: str) -> Any:
+    import __main__
+
+    marker = object()
+    prev = getattr(__main__, "XGBAdapter", marker)
+    __main__.XGBAdapter = _XGBAdapterShim
+    try:
+        return joblib.load(path)
+    finally:
+        if prev is marker:
+            if hasattr(__main__, "XGBAdapter"):
+                del __main__.XGBAdapter
+        else:
+            __main__.XGBAdapter = prev
 
 
 def _load_pickle(path: str) -> tuple[Any, list[str], str | None]:
