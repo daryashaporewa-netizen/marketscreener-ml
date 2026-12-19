@@ -260,7 +260,7 @@ def _predict_for(win: Any, state: AppState, settings: Settings, idx: int) -> Ite
         )
 
     try:
-        pred = state.predictor.predict(win.array)
+        pred = state.predictor.predict(win.array, window_end_ms=win.window_end_ms)
         pred.check_self_consistent()
     except Exception as exc:
         log_event(logger, 40, "predict failed", error=type(exc).__name__,
