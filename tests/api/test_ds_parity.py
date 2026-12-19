@@ -148,7 +148,7 @@ class _RaisingPredictor:
     is_placeholder = False
     feature_schema_version = "fs-1"
 
-    def predict(self, window):
+    def predict(self, window, *, window_end_ms=None):
         raise ValueError(f"неудача: {SECRET}")
 
 
