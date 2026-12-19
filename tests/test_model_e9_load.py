@@ -1,10 +1,13 @@
 """QA: загрузка фактического model_E9.joblib, проверка порядка признаков,
-3 вероятности, confidence, parity с builder."""
+3 вероятности, confidence, parity с builder.
+
+Артефакт сериализован с XGBAdapter из src.model_adapter (импортируемый модуль),
+поэтому __main__ shim НЕ требуется.
+"""
 
 from __future__ import annotations
 
 import os
-import sys
 import numpy as np
 import pytest
 
@@ -14,39 +17,21 @@ MODEL_PATH = os.path.join(
 
 
 def _load_e9():
-    """Load the real E9 model (requires artifacts/model_E9.joblib)."""
+    """Load the real E9 model (requires artifacts/model_E9.joblib).
+    
+    No __main__ shim needed: XGBAdapter is in src.model_adapter.
+    """
     if not os.path.exists(MODEL_PATH):
         pytest.skip("model_E9.joblib not present (artifacts/ not in git)")
     import joblib
-
-    class XGBAdapter:
-        def __init__(self, model, feature_names):
-            self._model = model
-            self.feature_names_in_ = feature_names
-            self.classes_ = np.array([-1, 0, 1])
-
-        def predict_proba(self, X):
-            X = np.asarray(X, dtype=np.float64)
-            if X.ndim == 1:
-                X = X.reshape(1, -1)
-            return self._model.predict_proba(X)
-
-        def predict(self, X):
-            proba = self.predict_proba(X)
-            idx = np.argmax(proba, axis=1)
-            return self.classes_[idx]
-
-    sys.modules.setdefault("__main__", sys.modules[__name__])
-    import __main__
-
-    __main__.XGBAdapter = XGBAdapter
-    model = joblib.load(MODEL_PATH)
-    return model
+    return joblib.load(MODEL_PATH)
 
 
 def test_e9_loads_and_type():
-    """Model loads on CPU, is XGBAdapter wrapping XGBClassifier."""
+    """Model loads on CPU without shim, is XGBAdapter from src.model_adapter."""
     m = _load_e9()
+    assert type(m).__module__ == "src.model_adapter"
+    assert type(m).__name__ == "XGBAdapter"
     assert hasattr(m, "feature_names_in_")
     assert hasattr(m, "classes_")
     assert list(m.classes_) == [-1, 0, 1]
@@ -132,9 +117,7 @@ def test_e9_confidence_computation():
     proba = m.predict_proba(X)
     pred = m.predict(X)
     # confidence = probability of the predicted class (matches infer.py)
-    pred_idx = {"SELL_HOLD": 0, "NEUTRAL": 1, "BUY_HOLD": 2}[
-        {0: "SELL_HOLD", 1: "NEUTRAL", 2: "BUY_HOLD"}[int(pred[0]) + 1]
-    ]
+    pred_idx = int(pred[0]) + 1  # -1→0, 0→1, 1→2
     confidence = float(proba[0][pred_idx])
     # Must equal max(proba) since pred = argmax
     assert confidence == float(np.max(proba[0])), (

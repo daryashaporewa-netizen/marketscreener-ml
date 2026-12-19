@@ -1,7 +1,7 @@
 {
   "model_version": "1.2.0-E9",
   "artifact_file": "model_E9.joblib",
-  "sha256": "70476c154b411ac89dd5a13320b1f512d640322e6357a4811df606d208dd9d21",
+  "sha256": "1f41ecac5157963befdf3d1fe2d3ac532001f2993ec96ce7c07bad698262f320",
   "format": "joblib",
   "feature_schema_version": "1.0.1",
   "label_definition_version": "1.1.0",
