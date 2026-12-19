@@ -71,10 +71,11 @@ def main() -> None:
     n = len(feat_df)
     train_end = int(n * train_frac)
     val_end = int(n * (train_frac + val_frac))
+    # Embargo: exclude `embargo_bars` rows after each boundary (label leakage guard)
     train = feat_df.iloc[:train_end]
-    val = feat_df.iloc[train_end:val_end]
-    test = feat_df.iloc[val_end:]
-    print(f"Split: train={len(train)}, val={len(val)}, test={len(test)}", flush=True)
+    val = feat_df.iloc[train_end + embargo_bars : val_end]
+    test = feat_df.iloc[val_end + embargo_bars :]
+    print(f"Split (embargo={embargo_bars}): train={len(train)}, val={len(val)}, test={len(test)}", flush=True)
 
     X_train = train[feat_names].values.copy()
     y_train = train["y"].values

@@ -1,6 +1,10 @@
 {
   "schema_version": "1.0.0",
+  "manifest_version": "1.1.0",
+  "label_version": "1.1.0",
   "task": "direction-state-1m",
+  "artifact": "label definition (part 1: direction-state)",
+  "generator": "src/labels/direction.py",
   "forbidden_methods_excluded": [
     "triple_barrier",
     "signal_barrier_column"
@@ -36,5 +40,17 @@
     "incomplete_future": "Последние H баров каждого инструмента перед концом датасета исключаются (is_valid = False)",
     "time_gaps": "Если между t и t+H встречается разрыв (timestamp[t+H] - timestamp[t] != H * 60000 ms), строка исключается",
     "ambiguous_spikes": "Если итоговое изменение цены превысило deadband_pct, но менее 60% баров внутри [t+1..t+H] удерживали это направление относительно close[t], присваивается класс 0 (NEUTRAL)"
-  }
+  },
+  "rule": "Для бара t: окно t+1..t+H, H=10. fwd_return = (close[t+H]-close[t])/close[t]. up_hits = число шагов step=1..H, где close[t+step] > close[t]; down_hits — где close[t+step] < close[t]. fwd_return >= deadband и up_hits >= ceil(H*stability_ratio) -> BUY_HOLD; fwd_return <= -deadband и down_hits >= ceil(H*stability_ratio) -> SELL_HOLD; иначе NEUTRAL.",
+  "stability_definition": "«Ориентация на конец»: close[t+step] сравнивается со стартовым close[t] (пайплайн DATA). Решение команды 12.12: взять вариант DATA (работаем командой; ТЗ: «исходные параметры эксперимента, не навязанная окончательная разметка»). Альтернатива «персистентность пути» (доля баров, чей знак 1m-движения совпадает со знаком net_move) отклонена; количественное сравнение: agent_work/mephi_hackaton/compare_labels.py (согласие 66.6–73.5%, 1 день 01.10).",
+  "gap_policy": "v1.0.1 (по EDA DATA, 12.12): окно должно быть непрерывной сеткой (ts[t+H] - ts[t] = H*60000 мс); иначе label = NaN. Арифметического заполнения нет.",
+  "availability": "label_available_timestamp = timestamp(t) + (H+1) * 60000 — момент закрытия бара t+H: метка использует close[t+H], известный только на закрытии этого бара (ТЗ: «Расчёты не используют незакрытые бары как закрытые»). v1.1.0 (решение команды 12.12; ранее было ts + H*60000 — на 1 бар раньше).",
+  "prohibitions": [
+    "signal_barrier не используется как цель, прокси, вес, фильтр или отбор (запрет ТЗ)",
+    "последние H баров каждого инструмента: label = NaN (нет полного будущего окна)",
+    "окна, не являющиеся непрерывной сеткой: label = NaN (gap_policy)"
+  ],
+  "alternatives_to_test": [
+    "H = 5, 20; deadband = 0.001, 0.002, 0.005 (сравнение на val до финальной оценки)"
+  ]
 }

@@ -2,7 +2,7 @@
 
 Учебный командный проект: классификация направления временного ряда и воспроизводимый сервис инференса.
 
-**Статус:** организация разработки. **Внутренний дедлайн:** 17 декабря. **Сдача:** 20 декабря 2026, 23:59 МСК.
+**Статус:** часть 1 (direction-state 1m) собрана, обучена на реальных данных и проверена; выбранная модель — **Б (full, 33 признака)**, macro F1 0.5033 на holdout (см. `reports/model-card.md`). **Сдача:** 20 декабря 2026, 23:59 МСК.
 
 ## Рабочая доска команды
 
@@ -43,7 +43,45 @@
 | deployment | запуск |
 | data, artifacts | локальные файлы, исключены из Git |
 
-Данные получаем через согласованный закрытый канал; размещаем локально в data/raw. Не публикуем исходные и производные данные, закрытые спецификации, доступы и артефакты без разрешения. Публичность репозитория не отменяет NDA/IP. Python 3.11 — предварительный выбор, команды запуска появятся после реализации. Пока модель не обучена.
+Данные получаем через согласованный закрытый канал; размещаем локально в data/raw. Не публикуем исходные и производные данные, закрытые спецификации, доступы и артефакты без разрешения. Публичность репозитория не отменяет NDA/IP. Python 3.11 — предварительный выбор.
+
+## Запуск (CPU, без GPU)
+
+Выбранная модель **Б (full, 33 признака)**: артефакт `artifacts/model_direction_B.txt`,
+манифест `manifests/model-manifest-B.json`, дефолт конфига `features.extended: full`.
+Повторить на данных (дерево `raw/marketscreener/<YYYY-MM-DD>/<SYMBOL>.csv`):
+
+```bash
+pip install -r requirements.txt
+# разметка + обучение + оценка на holdout (один раз; выбор модели — только на val)
+python -m src.train    --data <path-to-raw> --extended full \
+        --model-out artifacts/model_direction_B.txt --manifest-out manifests/model-manifest-B.json
+python -m src.evaluate --data <path-to-raw> --model artifacts/model_direction_B.txt \
+        --out reports/evaluation_B.md
+pytest                                        # тесты (вкл. интеграционный + parity)
+```
+
+Смоук на синтетических fixtures (без данных заказчика):
+
+```bash
+python fixtures/generate_fixtures.py          # синтетические данные + окна
+python -m src.train    --data fixtures/data/synthetic_1m.csv
+python -m src.evaluate --data fixtures/data/synthetic_1m.csv --model artifacts/model_direction.txt
+```
+
+Сервис (инференс по контракту [64][6], схема: `docs/contracts.md`):
+
+```bash
+MSC_MODEL_PATH=artifacts/model_direction_B.txt MSC_MODEL_VERSION=1.1.0-B \
+  uvicorn src.service.app:app --port 8000
+# GET /health, GET /readiness, POST /predict
+```
+
+Откат к базовой модели v1.1.0 (23 признака): `configs/training.yaml`
+`features.extended: none` + `artifacts/model_direction_v110.txt`.
+
+CI: `.github/workflows/ci.yml` (flake8 -> black -> pytest, Python 3.11).
+Отчёты: `reports/` (data-audit, evaluation_{v110,A,B}, model-card, integration).
 
 ## Быстрые ссылки команды
 - [Все 34 задачи по ролям и срокам](docs/task-index.md)
