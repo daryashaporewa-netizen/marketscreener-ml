@@ -19,52 +19,7 @@
   },
   "features": [
     {
-      "name": "ret_1",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "ret_5",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "ret_10",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "ret_20",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "ret_mean_10",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "ret_std_10",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "ret_mean_20",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "ret_std_20",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "sma_ratio_10_20",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "trend_sign_10",
+      "name": "close_pos_1",
       "dtype": "float64",
       "causal": true
     },
@@ -74,9 +29,39 @@
       "causal": true
     },
     {
+      "name": "dist_high_64",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "window"
+    },
+    {
       "name": "dist_low_20",
       "dtype": "float64",
       "causal": true
+    },
+    {
+      "name": "dist_low_64",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "window"
+    },
+    {
+      "name": "dow",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "time"
+    },
+    {
+      "name": "hour_cos",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "time"
+    },
+    {
+      "name": "hour_sin",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "time"
     },
     {
       "name": "range_hl_1",
@@ -85,31 +70,6 @@
     },
     {
       "name": "range_hl_mean_10",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "close_pos_1",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "vol_mean_10",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "vol_mean_20",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "vol_ratio_10_20",
-      "dtype": "float64",
-      "causal": true
-    },
-    {
-      "name": "vol_z_10",
       "dtype": "float64",
       "causal": true
     },
@@ -129,6 +89,12 @@
       "causal": true
     },
     {
+      "name": "rd_sign",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "window"
+    },
+    {
       "name": "rd_std_10",
       "dtype": "float64",
       "causal": true
@@ -140,10 +106,19 @@
       "extended": "window"
     },
     {
-      "name": "rd_sign",
+      "name": "ret_1",
       "dtype": "float64",
-      "causal": true,
-      "extended": "window"
+      "causal": true
+    },
+    {
+      "name": "ret_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "ret_20",
+      "dtype": "float64",
+      "causal": true
     },
     {
       "name": "ret_30",
@@ -152,22 +127,60 @@
       "extended": "window"
     },
     {
+      "name": "ret_5",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
       "name": "ret_60",
       "dtype": "float64",
       "causal": true,
       "extended": "window"
     },
     {
-      "name": "dist_high_64",
+      "name": "ret_mean_10",
       "dtype": "float64",
-      "causal": true,
-      "extended": "window"
+      "causal": true
     },
     {
-      "name": "dist_low_64",
+      "name": "ret_mean_20",
       "dtype": "float64",
-      "causal": true,
-      "extended": "window"
+      "causal": true
+    },
+    {
+      "name": "ret_std_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "ret_std_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "sma_ratio_10_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "trend_sign_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "vol_mean_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "vol_mean_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "vol_ratio_10_20",
+      "dtype": "float64",
+      "causal": true
     },
     {
       "name": "vol_std_64",
@@ -176,22 +189,9 @@
       "extended": "window"
     },
     {
-      "name": "hour_sin",
+      "name": "vol_z_10",
       "dtype": "float64",
-      "causal": true,
-      "extended": "time"
-    },
-    {
-      "name": "hour_cos",
-      "dtype": "float64",
-      "causal": true,
-      "extended": "time"
-    },
-    {
-      "name": "dow",
-      "dtype": "float64",
-      "causal": true,
-      "extended": "time"
+      "causal": true
     }
   ],
   "feature_sets": {

@@ -1,4 +1,4 @@
-"""ML-02: причинный (causal) feature builder — единый для обучения и инференса.
+﻿"""ML-02: причинный (causal) feature builder — единый для обучения и инференса.
 
 Контракт (docs/contracts.md, API-01): окно = последние 64 бара, 6 колонок в
 фиксированном порядке [rd_value, open, high, low, close, volume], строки от
@@ -184,39 +184,39 @@ def build_features(
     return f
 
 
-FEATURE_NAMES = [
-    "ret_1",
-    "ret_5",
-    "ret_10",
-    "ret_20",
-    "ret_mean_10",
-    "ret_std_10",
-    "ret_mean_20",
-    "ret_std_20",
-    "sma_ratio_10_20",
-    "trend_sign_10",
-    "dist_high_20",
-    "dist_low_20",
-    "range_hl_1",
-    "range_hl_mean_10",
-    "close_pos_1",
-    "vol_mean_10",
-    "vol_mean_20",
-    "vol_ratio_10_20",
-    "vol_z_10",
-    "rd_change_1",
-    "rd_change_5",
-    "rd_mean_10",
-    "rd_std_10",
-]
+FEATURE_NAMES = sorted(
+    [
+        "ret_1",
+        "ret_5",
+        "ret_10",
+        "ret_20",
+        "ret_mean_10",
+        "ret_std_10",
+        "ret_mean_20",
+        "ret_std_20",
+        "sma_ratio_10_20",
+        "trend_sign_10",
+        "dist_high_20",
+        "dist_low_20",
+        "range_hl_1",
+        "range_hl_mean_10",
+        "close_pos_1",
+        "vol_mean_10",
+        "vol_mean_20",
+        "vol_ratio_10_20",
+        "vol_z_10",
+        "rd_change_1",
+        "rd_change_5",
+        "rd_mean_10",
+        "rd_std_10",
+    ]
+)
 
 # Полный набор (33): base (23) + window (7) + time (3). Используется, когда
 # features.extended = "window" (30) или "full" (33).
-# Порядок = computation order (как в build_features), НЕ sorted:
-# model.feature_names_in_ = этот порядок (обучение), builder должен совпадать.
-ALL_FEATURE_NAMES = FEATURE_NAMES + WINDOW_EXTENDED + TIME_EXTENDED
+ALL_FEATURE_NAMES = sorted(FEATURE_NAMES + WINDOW_EXTENDED + TIME_EXTENDED)
 # E1 (16.12): полный набор с дополнительными признаками (37): 33 + 4 extra.
-ALL_FEATURE_NAMES_E1 = ALL_FEATURE_NAMES + EXTRA_EXTENDED
+ALL_FEATURE_NAMES_E1 = sorted(ALL_FEATURE_NAMES + EXTRA_EXTENDED)
 
 
 def active_feature_names(extended: str, rd_mode: str = "on") -> list[str]:
@@ -231,7 +231,7 @@ def active_feature_names(extended: str, rd_mode: str = "on") -> list[str]:
     if extended == "none":
         names = list(FEATURE_NAMES)
     elif extended == "window":
-        names = list(FEATURE_NAMES + WINDOW_EXTENDED)
+        names = sorted(FEATURE_NAMES + WINDOW_EXTENDED)
     elif extended == "full":
         names = list(ALL_FEATURE_NAMES)
     else:

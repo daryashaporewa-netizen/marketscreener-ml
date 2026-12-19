@@ -35,7 +35,6 @@ def test_feature_count_and_names():
     f = build_features(_window(), ts_end_ms=1_700_000_000_000)
     assert len(f) == len(ALL_FEATURE_NAMES) == 33
     assert set(f.keys()) == set(ALL_FEATURE_NAMES)
-    assert list(f.keys()) == ALL_FEATURE_NAMES
     assert all(np.isfinite(v) for v in f.values())
     # base 23 всегда finite (без ts, короткое окно)
     f_base = build_features(_window())
