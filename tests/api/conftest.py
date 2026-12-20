@@ -37,6 +37,19 @@ def _ensure_fake_artifact() -> None:
         runpy.run_path(script, run_name="__main__")
 
 
+def _real_artifact_available() -> bool:
+    """Реальный артефакт модели доступен для загрузки (не в git, NDA)."""
+    if not os.path.exists(MODEL_MANIFEST):
+        return False
+    try:
+        with open(MODEL_MANIFEST, "r", encoding="utf-8") as fh:
+            mf = json.load(fh)
+    except Exception:
+        return False
+    name = mf.get("artifact_file")
+    return bool(name) and os.path.exists(os.path.join(ARTIFACT_DIR, name))
+
+
 def _load_manifest_index() -> dict:
     _ensure_fixtures()
     with open(MANIFEST_PATH, "r", encoding="utf-8") as fh:
@@ -90,6 +103,9 @@ def stub_settings() -> Settings:
 
 @pytest.fixture
 def real_settings() -> Settings:
+    if not _real_artifact_available():
+        pytest.skip("реальный артефакт модели недоступен: artifacts/ не в git "
+                    "(NDA, закрытый канал ML-07)")
     return make_settings(MODE_REAL)
 
 
