@@ -52,17 +52,15 @@ def _ensure_fixtures() -> None:
             close = c
     DATA_CSV.write_text("\n".join(rows) + "\n", encoding="utf-8")
 
-    # Generate windows.json (4 scenarios)
-    base_window = np.column_stack([
-        rng.normal(0, 0.01, 64),
-        100 * (1 + np.cumprod(rng.normal(0, 0.0003, 64))),
-        0, 0, 0, rng.lognormal(10, 0.3, 64),
-    ])
-    close_col = 100 * (1 + np.cumprod(rng.normal(0, 0.0003, 64)))
-    base_window[:, 1] = close_col * (1 + rng.normal(0, 0.0001, 64))
-    base_window[:, 2] = close_col * 1.0003
-    base_window[:, 3] = close_col * 0.9997
-    base_window[:, 4] = close_col
+    # Generate windows.json (4 scenarios): [rd_value, open, high, low, close, volume]
+    n = 64
+    close_col = 100.0 * (1.0 + np.cumprod(rng.normal(0, 0.0003, n)))
+    open_col = close_col * (1 + rng.normal(0, 0.0001, n))
+    high_col = np.maximum(open_col, close_col) * (1 + abs(rng.normal(0, 0.0001, n)))
+    low_col = np.minimum(open_col, close_col) * (1 - abs(rng.normal(0, 0.0001, n)))
+    rd_col = rng.normal(0, 0.01, n)
+    vol_col = rng.lognormal(10, 0.3, n)
+    base_window = np.column_stack([rd_col, open_col, high_col, low_col, close_col, vol_col])
 
     windows = {
         "ready": base_window.tolist(),
