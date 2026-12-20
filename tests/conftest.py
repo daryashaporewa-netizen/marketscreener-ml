@@ -62,26 +62,32 @@ def _ensure_fixtures() -> None:
     vol_col = rng.lognormal(10, 0.3, n)
     base_window = np.column_stack([rd_col, open_col, high_col, low_col, close_col, vol_col])
 
-    # Tests access windows["windows"]["ready"], ["gap"], ["stale"], ["warmup"],
-    # ["invalid_shape"], ["invalid_values"], ["unclosed"]
+    # Tests access windows["windows"]["ready"]["features"], ["instrument"], ["window_end_timestamp"]
+    ts_end = ts_start + 63 * 60_000
+    now_ms = ts_end + 60_000  # 1 bar after window end
+
+    def _win(arr, sym="SYNTH-A"):
+        return {"features": arr, "instrument": sym, "window_end_timestamp": ts_end}
+
     gap_w = base_window.tolist()
-    gap_w[30][5] = 0  # zero volume at index 30 (simulates gap)
-    invalid_shape_w = base_window[:50].tolist()  # only 50 rows (not 64)
+    gap_w[30][5] = 0
+    invalid_shape_w = base_window[:50].tolist()
     invalid_values_w = base_window.tolist()
-    invalid_values_w[10][4] = -1.0  # negative close
+    invalid_values_w[10][4] = -1.0
     stale_w = base_window.tolist()
     unclosed_w = base_window.tolist()
 
     windows = {
+        "now_ms": now_ms,
         "windows": {
-            "ready": base_window.tolist(),
-            "gap": gap_w,
-            "stale": stale_w,
-            "warmup": base_window[:40].tolist(),
-            "invalid_shape": invalid_shape_w,
-            "invalid_values": invalid_values_w,
-            "unclosed": unclosed_w,
-        }
+            "ready": _win(base_window.tolist()),
+            "gap": _win(gap_w),
+            "stale": _win(stale_w),
+            "warmup": _win(base_window[:40].tolist()),
+            "invalid_shape": _win(invalid_shape_w),
+            "invalid_values": _win(invalid_values_w),
+            "unclosed": _win(unclosed_w),
+        },
     }
     WINDOWS_JSON.write_text(json.dumps(windows, indent=2), encoding="utf-8")
     print(f"Fixtures generated: {DATA_CSV.name}, {WINDOWS_JSON.name}")
