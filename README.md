@@ -52,7 +52,7 @@
 
 ```bash
 pip install -r requirements.txt
-python -m pytest tests/ --ignore=tests/test_integration.py --ignore=tests/api/test_parity.py --ignore=tests/api/test_model_loader.py -v
+python -m pytest tests/ -v
 ```
 
 Экспорт модели (требуется XGBoost JSON + данные на Moscow):
