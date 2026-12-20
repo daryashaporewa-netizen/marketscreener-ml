@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+import inspect
 from typing import Protocol
 
 import numpy as np
@@ -21,7 +22,8 @@ class FeatureBuilder(Protocol):
     feature_names: tuple[str, ...]
     is_placeholder: bool
 
-    def transform(self, window: np.ndarray) -> np.ndarray:
+    def transform(self, window: np.ndarray,
+                  window_end_ms: int | None = None) -> np.ndarray:
         ...
 
 
@@ -37,7 +39,8 @@ class PlaceholderFeatureBuilder:
         "volume_z", "up_bar_share_30",
     )
 
-    def transform(self, window: np.ndarray) -> np.ndarray:
+    def transform(self, window: np.ndarray,
+                  window_end_ms: int | None = None) -> np.ndarray:
         close = window[:, IDX_CLOSE]
         opn = window[:, IDX_OPEN]
         high = window[:, IDX_HIGH]
@@ -100,13 +103,23 @@ def load_shared_feature_builder() -> FeatureBuilder | None:
     except TypeError:
         b = factory("manifests/feature-schema.json")
 
+    try:
+        accepts_ts = "ts_end_ms" in inspect.signature(b.transform).parameters
+    except (TypeError, ValueError):
+        accepts_ts = False
+
     class _Adapted:
         schema_version = getattr(b, "schema_version", "ml-fs-unknown")
         feature_names = tuple(getattr(b, "feature_names", ()))
         is_placeholder = False
 
-        def transform(self, window: np.ndarray) -> np.ndarray:
-            return np.asarray(b.transform(window), dtype=np.float64)
+        def transform(self, window: np.ndarray,
+                      window_end_ms: int | None = None) -> np.ndarray:
+            if accepts_ts:
+                out = b.transform(window, ts_end_ms=window_end_ms)
+            else:
+                out = b.transform(window)
+            return np.asarray(out, dtype=np.float64)
 
     return _Adapted()
 
