@@ -23,7 +23,7 @@
   при RD-шуме с −9.07 до −4.15 п.п. Цена: −1.18 п.п. macro F1. NEUTRAL recall
   E9 (0.6705) лучше E3 (0.6140) на 5.65 п.п. False switch ≈ (0.5505 vs 0.5507).
 - **Последствия.** `model-manifest.json` → 1.2.0-E9 (xgboost, RD-noise training);
-  `model-card.md` → E9 = финал; `model_E9.joblib` (SHA-256 `5afe102e...`);
+  `model-card.md` → E9 = финал; `model_E9.joblib` (SHA-256 `1f41ecac...`);
   резервы: E6 (RD-шум), E11c (RD=0), E8 (RD-лаг), E10 (FS).
 
 ## 2026-12-18 — API-тест 2engine (RD delay, rdProvenance)

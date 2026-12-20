@@ -20,7 +20,7 @@
 | Параметры | n_estimators=1200, lr=0.03, max_depth=6, min_child_weight=300, subsample=0.8, colsample=0.7, reg_lambda=5.0, reg_alpha=1.0, gamma=0.1 |
 | RD training | 25% строк train с N(0, 0.3σ) шумом в RD-признаках (защита от пересчёта RD) |
 | Seed | 42 |
-| Артефакт | artifacts/model_E9.joblib (SHA-256: 5afe102e...; передаётся отдельным каналом) |
+| Артефакт | artifacts/model_E9.joblib (SHA-256: 1f41ecac...; передаётся отдельным каналом) |
 | Интерфейс | src/infer.py: окно [64][6], состояния READY/WARMUP/STALE/INVALID, confidence |
 | Идемпотентность | key = instrument\|timeframe\|window_end\|model_version |
 
