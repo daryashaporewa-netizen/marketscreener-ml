@@ -85,6 +85,6 @@
   "notes": "RD-noise training: 25% of train rows with N(0, 0.3*sigma) noise on RD features. Robust to RD recalculation/drift (API rdProvenance: RD available ~20s after bar close, may be recalculated). Feature order = computation order (matches model.feature_names_in_).",
   "training_script": "scripts/train_e9.py (REFERENCE ONLY — documents pipeline, does not train)",
   "training_command": null,
-  "training_notes": "E9 = XGB tuned + RD-noise 25%. Actual training executed via run_e9_e10.py (Moscow, non-public). scripts/train_e9.py is a reference document of the pipeline (exits with code 1 by design). src/train.py = LGBM baseline pipeline (compatibility). E9 training: 33 features (sorted order), 1200 trees, lr=0.03, depth=6, RD-noise N(0, 0.3*sigma) on 25% train rows. Public reproducibility: model artifact + manifest + reference_window.json + E9 tests (6).",
+  "training_notes": "E9 = XGB tuned + RD-noise 25%. Actual training executed via run_e9_e10.py (Moscow, non-public). scripts/train_e9.py is a reference document of the pipeline (exits with code 1 by design). src/train.py = LGBM baseline pipeline (compatibility). E9 training: 33 features (sorted order), 1200 trees, lr=0.03, depth=6, RD-noise N(0, 0.3*sigma) on 25% train rows. Inference verification is available to participants who received the binary artifact via a secure channel; training is not publicly reproducible.",
   "artifact": "artifacts/model_E9.joblib"
 }
