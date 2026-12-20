@@ -52,7 +52,7 @@
 
 ```bash
 pip install -r requirements.txt
-python -m pytest tests/ --ignore=tests/test_integration.py --ignore=tests/api/test_parity.py --ignore=tests/api/test_model_loader.py -v
+python -m pytest tests/ -v
 ```
 
 Экспорт модели (требуется XGBoost JSON + данные на Moscow):
@@ -79,8 +79,7 @@ MSC_MODEL_PATH=artifacts/model_E9.joblib MSC_MODEL_VERSION=1.2.0-E9 \
 Откат к базовой модели v1.1.0 (23 признака): `configs/training.yaml`
 `features.extended: none` + `artifacts/model_direction_v110.txt`.
 
-CI: `.github/workflows/ci.yml` (установка зависимостей + `python -m pytest` с исключениями
-API-тестов из PR #50/#52, Python 3.11).
+CI: `.github/workflows/ci.yml` (установка зависимостей + `python -m pytest tests/ -v`, Python 3.11).
 Отчёты: `reports/` (data-audit, model-card, reference_window, e9_test_log, integration).
 
 ## Быстрые ссылки команды
