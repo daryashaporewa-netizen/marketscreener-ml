@@ -379,7 +379,7 @@ Build context находится в `docker-build-context/` и включает 
 
 > Этот раздел имеет приоритет над устаревшими статусами PR, Issues и внешних зависимостей в исторических разделах выше. Исторические результаты испытаний сохранены, но не должны трактоваться как подтверждение текущей полной готовности проекта.
 
-**Контрольный снимок:** `main` — `02116b361742542f7d223e7c2907885a946fe907` (20.12.2026).
+**Контрольный снимок:** `main` — `b48239773b1c5b782953b24f766e8df53bd034b1` (20.12.2026; после объединения PR #48).
 
 ### 12.1. Состояние основной ветки и изменений
 
@@ -388,6 +388,7 @@ Build context находится в `docker-build-context/` и включает 
 - PR #37, #38, #39 и #42 — интеграционные компоненты INT-01–04. Независимый результат `49 passed` относится к выбранному набору тестов на закреплённом commit PR #42 `e99e927`; он не подтверждает полный pipeline DATA → train → evaluate → inference.
 - PR #43 — базовый сервисный контур API-01–04.
 - PR #46 — отчёт DOC-02 v0.4 и evidence.
+- PR #48 — диагностический чекер внешнего API (`scripts/check_ds_source.py`) и 7 синтетических fixtures; merged 20.12.2026, merge commit `b48239773b1c5b782953b24f766e8df53bd034b1`. Контракт `generatedAt` этим PR не исправлен.
 - PR #49 — QA-01, граничные тесты freshness.
 - PR #50 — API-05 builder для `window_end_ms`.
 
@@ -396,9 +397,9 @@ Build context находится в `docker-build-context/` и включает 
 | PR | Направление | Состояние на 20.12.2026 |
 |---|---|---|
 | [#40](https://github.com/daryashaporewa-netizen/marketscreener-ml/pull/40) | PM-03 | Open; HEAD `b5d32c4`; независимый APPROVE от `engineerMLOps` опубликован. PR ещё не merged |
-| [#48](https://github.com/daryashaporewa-netizen/marketscreener-ml/pull/48) | Проверка реальных данных внешнего API | Open; HEAD `d7bf875`; APPROVE от `engineerMLOps`; расхождение `generatedAt` остаётся открытым |
 | [#51](https://github.com/daryashaporewa-netizen/marketscreener-ml/pull/51) | Финальная модель E9 | Open; HEAD `89f61e7`; README-команда pytest и `training_notes` обновлены. Остались расхождения порядка признаков в описании PR и `model-manifest.json` (`notes`). Независимый APPROVE на текущий HEAD не опубликован |
 | [#47](https://github.com/daryashaporewa-netizen/marketscreener-ml/pull/47) | DOC-03 | Open, Draft; отчёт требует актуализации после стабилизации E9 и подтверждения доступа/комплекта |
+| [#53](https://github.com/daryashaporewa-netizen/marketscreener-ml/pull/53) | DOC-02 v0.5 | Open; review requested from `daryashaporewa-netizen`; содержит post-merge refresh после PR #48 |
 
 Текущий статус Issues:
 
@@ -423,7 +424,8 @@ QA-01 закрыт через PR #49.
 Текущий статус отличается от исторического описания раздела 8:
 
 - техническое подключение к студенческому API подтверждено;
-- PR #48 описывает два реальных прогона: 8 и 4 окна; один из прогонов имеет сохранённое SHA-подтверждение, второй — лог;
+- PR #48 объединён в `main` 20.12.2026; диагностический чекер `scripts/check_ds_source.py` теперь находится в основной ветке.
+- В evidence PR #48 описаны два реальных прогона (8 + 4 окна); SHA-256 сохранён только для второго, первый подтверждён логом и не является независимо воспроизводимым.
 - семь синтетических fixtures являются отдельными тестовыми сценариями и не должны прибавляться к числу живых обращений;
 - несовпадение формата `generatedAt` с ожидаемым контрактом остаётся открытым техническим вопросом;
 - формальный статус NDA/IP документально не подтверждён в доступных материалах.
