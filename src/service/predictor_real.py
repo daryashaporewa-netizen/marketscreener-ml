@@ -43,8 +43,9 @@ class RealDirectionPredictor:
             return Reason.PLACEHOLDER_NOT_TRADING_MODEL
         return Reason.MODEL_PREDICTION
 
-    def predict(self, window: np.ndarray) -> DirectionPrediction:
-        features = self._builder.transform(window)
+    def predict(self, window: np.ndarray,
+                *, window_end_ms: int | None = None) -> DirectionPrediction:
+        features = self._builder.transform(window, window_end_ms)
         features = np.asarray(features, dtype=np.float64)
 
         expected_n = len(self._model.feature_names)

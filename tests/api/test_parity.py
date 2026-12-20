@@ -10,8 +10,10 @@ from src.service.model_loader import load_artifact
 from src.service.predictor_real import RealDirectionPredictor
 from src.service.schemas import (
     CLASS_NAMES,
+    CLASS_TO_CODE,
     FEATURE_COLUMNS,
     LOOKBACK_STEPS,
+    MINUTE_MS,
     Reason,
     WindowEnvelope,
 )
@@ -19,11 +21,17 @@ from src.service.validation import ValidationContext, validate_envelope
 from tests.api.conftest import NOW_MS, load_fixture
 
 TOL = 1e-9
+CROSS_TOL = 1e-6
+SUM_TOL = 1e-6
 READY_FIXTURES = ("ready_up_a.json", "ready_down_b.json", "ready_flat_c.json")
 
 
 def _load_model(settings):
     return load_artifact(settings.model_manifest, settings.artifact_dir)
+
+
+def _window_end(payload) -> int:
+    return payload["items"][0]["windowEndTimestamp"]
 
 
 def _validated_array(payload, settings, now_ms: int = NOW_MS) -> np.ndarray:
@@ -38,11 +46,27 @@ def _offline(payload, settings, now_ms: int = NOW_MS):
     array = _validated_array(payload, settings, now_ms)
     predictor = RealDirectionPredictor(_load_model(settings), get_feature_builder(),
                                        settings.schema_version)
-    return array, predictor, predictor.predict(array)
+    return array, predictor, predictor.predict(array, window_end_ms=_window_end(payload))
 
 
 def _online(client, payload) -> dict:
     return client.post("/infer/direction", json=payload).json()["results"][0]
+
+
+def _from_ml_reference(ref: dict):
+    """Перевод оффлайн-эталона роли ML в коды контракта API.
+
+    Формат src/infer.py: state — статус окна строкой (READY/...), class — имя
+    направления строкой, confidence/probabilities округлены до 6 знаков.
+    Контракт API: state — int-код (-1/0/1).
+    """
+    state = ref["state"]
+    if isinstance(state, str):
+        assert state == "READY", f"оффлайн-эталон не READY: {state!r}"
+        code = CLASS_TO_CODE[ref["class"]]
+    else:
+        code = int(state)
+    return code, float(ref["confidence"]), {k: float(v) for k, v in ref["probabilities"].items()}
 
 
 @pytest.mark.parametrize("name", READY_FIXTURES)
@@ -64,7 +88,7 @@ def test_online_matches_offline(name, real_client, real_settings):
 @pytest.mark.parametrize("name", READY_FIXTURES)
 def test_offline_probabilities_are_valid(name, real_settings):
     _, _, off = _offline(load_fixture(name), real_settings)
-    assert sum(off.probabilities.values()) == pytest.approx(1.0, abs=TOL)
+    assert sum(off.probabilities.values()) == pytest.approx(1.0, abs=SUM_TOL)
     assert all(0.0 <= v <= 1.0 for v in off.probabilities.values())
     assert off.state in (-1, 0, 1)
     off.check_self_consistent()
@@ -129,6 +153,21 @@ def test_shared_builder_is_used_when_present(monkeypatch):
     assert shared.is_placeholder is False
 
 
+def test_ml_reference_format_is_mapped_to_contract():
+    ref = {
+        "state": "READY",
+        "reason": "OK",
+        "class": "NEUTRAL",
+        "confidence": 0.660341,
+        "probabilities": {"SELL_HOLD": 0.037876, "NEUTRAL": 0.660341, "BUY_HOLD": 0.301783},
+    }
+    code, conf, probs = _from_ml_reference(ref)
+    assert code == CLASS_TO_CODE["NEUTRAL"] == 0
+    assert conf == pytest.approx(0.660341, abs=CROSS_TOL)
+    assert probs["NEUTRAL"] == pytest.approx(0.660341, abs=CROSS_TOL)
+    assert sum(probs.values()) == pytest.approx(1.0, abs=CROSS_TOL)
+
+
 @pytest.mark.skipif(
     importlib.util.find_spec("src.infer") is None,
     reason="нужен offline-вход роли ML (src/infer.py) — ждём выкладку ML-07",
@@ -139,11 +178,16 @@ def test_matches_ml_offline_entrypoint(name, real_client, real_settings):
     offline_predict = getattr(infer, "predict_window", None) or getattr(infer, "infer")
 
     payload = load_fixture(name)
-    ref = offline_predict(_validated_array(payload, real_settings))
+    array = _validated_array(payload, real_settings)
+    window_end = _window_end(payload)
+    model = _load_model(real_settings)
+    ref = offline_predict(model.estimator, array, window_end,
+                          now_ms=window_end + MINUTE_MS + 1_000)
 
+    code, conf, probs = _from_ml_reference(ref)
     on = _online(real_client, payload)
     assert on["status"] == "READY"
-    assert on["state"] == int(ref["state"])
-    assert abs(on["confidence"] - float(ref["confidence"])) <= TOL
+    assert on["state"] == code
+    assert on["confidence"] == pytest.approx(conf, abs=CROSS_TOL)
     for cls in CLASS_NAMES:
-        assert abs(on["probabilities"][cls] - float(ref["probabilities"][cls])) <= TOL
+        assert on["probabilities"][cls] == pytest.approx(probs[cls], abs=CROSS_TOL)

@@ -1,0 +1,208 @@
+{
+  "manifest_version": "1.0.1",
+  "artifact": "feature schema",
+  "feature_version": "1.0.1",
+  "builder": "src/features/builder.py",
+  "window": {
+    "lookback_steps": 64,
+    "columns": [
+      "rd_value",
+      "open",
+      "high",
+      "low",
+      "close",
+      "volume"
+    ],
+    "column_order": "fixed, old -> new, last row = bar t",
+    "timeframe": "1m",
+    "gap_policy": "v1.0.1 (по EDA DATA, 12.12): offline-строки, чьё 64-баровое окно задевает разрыв сетки (переход > 60000 мс), исключаются из обучения; в инференсе — диагностический INVALID/GAP. Формулы признаков не менялись."
+  },
+  "features": [
+    {
+      "name": "close_pos_1",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "dist_high_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "dist_high_64",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "window"
+    },
+    {
+      "name": "dist_low_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "dist_low_64",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "window"
+    },
+    {
+      "name": "dow",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "time"
+    },
+    {
+      "name": "hour_cos",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "time"
+    },
+    {
+      "name": "hour_sin",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "time"
+    },
+    {
+      "name": "range_hl_1",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "range_hl_mean_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "rd_change_1",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "rd_change_5",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "rd_mean_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "rd_sign",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "window"
+    },
+    {
+      "name": "rd_std_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "rd_z_64",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "window"
+    },
+    {
+      "name": "ret_1",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "ret_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "ret_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "ret_30",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "window"
+    },
+    {
+      "name": "ret_5",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "ret_60",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "window"
+    },
+    {
+      "name": "ret_mean_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "ret_mean_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "ret_std_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "ret_std_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "sma_ratio_10_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "trend_sign_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "vol_mean_10",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "vol_mean_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "vol_ratio_10_20",
+      "dtype": "float64",
+      "causal": true
+    },
+    {
+      "name": "vol_std_64",
+      "dtype": "float64",
+      "causal": true,
+      "extended": "window"
+    },
+    {
+      "name": "vol_z_10",
+      "dtype": "float64",
+      "causal": true
+    }
+  ],
+  "feature_sets": {
+    "none": "23 base (v1.1.0, откат)",
+    "window": "23 base + 7 window-extended (30, вариант А)",
+    "full": "23 base + 7 window + 3 time (33, вариант Б, ВЫБРАН 13.12)"
+  },
+  "notes": [
+    "Все признаки causal: только данные до и включая бар t.",
+    "Единый builder для offline (build_features_df) и online (build_features) — train == inference (parity бит-в-бит).",
+    "signal_barrier в признаки НЕ входит (запрет ТЗ).",
+    "7 window-признаков (extended=window) требуют полное 64-баровое окно (rows t>=63); 3 time-признака (extended=time/full) требуют timestamp бара t (ts_end_ms). Вне активного набора (features.extended в configs/training.yaml) признак не используется моделью."
+  ]
+}

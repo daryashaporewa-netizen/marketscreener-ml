@@ -23,7 +23,8 @@ class StubDirectionPredictor:
         self.schema_version = schema_version
         self._threshold = threshold
 
-    def predict(self, window: np.ndarray) -> DirectionPrediction:
+    def predict(self, window: np.ndarray,
+                *, window_end_ms: int | None = None) -> DirectionPrediction:
         drift = float(np.sum(window[:, IDX_CLOSE] - window[:, IDX_OPEN]))
 
         if drift > self._threshold:

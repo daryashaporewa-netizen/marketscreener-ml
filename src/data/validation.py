@@ -1,13 +1,81 @@
+"""DATA-02: валидация качества данных (часть data-audit.md).
+
+Политика (ТЗ): нарушения ОТЧЁТЫВАЮТСЯ, никогда не исправляются молча.
+Фатальные проверки — исключение; мягкие — в отчёт.
+
+Объединённый модуль (WS-0, 15.12): два API сосуществуют.
+- `validate` / `ValidationReport` — ML-пайплайн (train/evaluate), fatal/warnings.
+- `run_audit` — DATA-пайплайн (генерация reports/data-audit.md по load_all_raw).
+"""
+
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
-from src.data.loader import load_all_raw
+from src.data.loader import BAR_INTERVAL_MS, load_all_raw
 from src.labels.direction import generate_direction_labels
 
 
+# --- ML-пайплайн (validate / ValidationReport) ---
+@dataclass
+class ValidationReport:
+    fatal: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.fatal
+
+    def as_dict(self) -> dict:
+        return {"ok": self.ok, "fatal": self.fatal, "warnings": self.warnings}
+
+
+def validate(df: pd.DataFrame) -> ValidationReport:
+    rep = ValidationReport()
+    if df.empty:
+        rep.fatal.append("empty dataframe")
+        return rep
+
+    dup = int(df.duplicated(subset=["instrument", "timestamp"]).sum())
+    if dup:
+        rep.fatal.append(f"duplicate (instrument, timestamp) rows: {dup}")
+    for sym, g in df.groupby("instrument", sort=True):
+        ts = g["timestamp"].to_numpy()
+        if (np.diff(ts) <= 0).any():
+            rep.fatal.append(f"non-monotonic timestamps for {sym}")
+
+    bad_high = int((df["high"] < df[["open", "close"]].max(axis=1) - 1e-9).sum())
+    bad_low = int((df["low"] > df[["open", "close"]].min(axis=1) + 1e-9).sum())
+    if bad_high:
+        rep.warnings.append(f"high < max(open, close) rows: {bad_high}")
+    if bad_low:
+        rep.warnings.append(f"low > min(open, close) rows: {bad_low}")
+
+    if (df[["open", "high", "low", "close"]] <= 0).any().any():
+        rep.fatal.append("non-positive prices")
+    if (df["volume"] < 0).any():
+        rep.warnings.append("negative volume")
+
+    vals = df[["rd_value", "open", "high", "low", "close", "volume"]].to_numpy()
+    nonfinite = int((~np.isfinite(vals)).sum())
+    if nonfinite:
+        rep.fatal.append(f"non-finite numeric values: {nonfinite}")
+
+    total_gaps = 0
+    for _, g in df.groupby("instrument", sort=True):
+        ts = g["timestamp"].to_numpy()
+        total_gaps += int(((ts[1:] - ts[:-1]) > BAR_INTERVAL_MS).sum())
+    if total_gaps:
+        rep.warnings.append(f"gap count (dt > {BAR_INTERVAL_MS} ms): {total_gaps}")
+
+    return rep
+
+
+# --- DATA-пайплайн (run_audit -> reports/data-audit.md) ---
 def run_audit(out_report: Path = Path("reports/data-audit.md")) -> None:
     df = load_all_raw(keep_forbidden_for_audit=True)
 

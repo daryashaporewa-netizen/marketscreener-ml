@@ -2,7 +2,7 @@
 
 Учебный командный проект: классификация направления временного ряда и воспроизводимый сервис инференса.
 
-**Статус:** организация разработки. **Внутренний дедлайн:** 17 декабря. **Сдача:** 20 декабря 2026, 23:59 МСК.
+**Статус:** часть 1 (direction-state 1m) собрана, обучена на реальных данных и проверена; финальная модель — **E9 (XGBoost, 33 признака, RD-noise 25%)**, macro F1 0.5078 на holdout (см. `reports/model-card.md`). **Сдача:** 20 декабря 2026, 23:59 МСК.
 
 ## Рабочая доска команды
 
@@ -43,7 +43,45 @@
 | deployment | запуск |
 | data, artifacts | локальные файлы, исключены из Git |
 
-Данные получаем через согласованный закрытый канал; размещаем локально в data/raw. Не публикуем исходные и производные данные, закрытые спецификации, доступы и артефакты без разрешения. Публичность репозитория не отменяет NDA/IP. Python 3.11 — предварительный выбор, команды запуска появятся после реализации. Пока модель не обучена.
+Данные получаем через согласованный закрытый канал; размещаем локально в data/raw. Не публикуем исходные и производные данные, закрытые спецификации, доступы и артефакты без разрешения. Публичность репозитория не отменяет NDA/IP. Python 3.11 — предварительный выбор.
+
+## Запуск (CPU, без GPU)
+
+Финальная модель **E9 (XGBoost, 33 признака, RD-noise 25%)**: артефакт `artifacts/model_E9.joblib`
+(передаётся отдельным каналом, не в Git), манифест `manifests/model-manifest.json`.
+
+```bash
+pip install -r requirements.txt
+python -m pytest tests/ --ignore=tests/test_integration.py --ignore=tests/api/test_parity.py --ignore=tests/api/test_model_loader.py -v
+```
+
+Экспорт модели (требуется XGBoost JSON + данные на Moscow):
+
+```bash
+python scripts/export_e9_joblib.py --model artifacts/model_E9_XGB_rdnoise.json \
+    --output artifacts/model_E9.joblib --manifest manifests/model-manifest.json --verify
+```
+
+Смоук на синтетических fixtures (без данных заказчика, автосгенерация в conftest.py):
+
+```bash
+pytest tests/test_inference.py tests/test_features.py tests/test_split.py -v
+```
+
+Сервис (инференс по контракту [64][6], схема: `docs/contracts.md`):
+
+```bash
+MSC_MODEL_PATH=artifacts/model_E9.joblib MSC_MODEL_VERSION=1.2.0-E9 \
+  uvicorn src.service.app:app --port 8000
+# GET /healthz, GET /readyz, POST /infer/direction
+```
+
+Откат к базовой модели v1.1.0 (23 признака): `configs/training.yaml`
+`features.extended: none` + `artifacts/model_direction_v110.txt`.
+
+CI: `.github/workflows/ci.yml` (установка зависимостей + `python -m pytest` с исключениями
+API-тестов из PR #50/#52, Python 3.11).
+Отчёты: `reports/` (data-audit, model-card, reference_window, e9_test_log, integration).
 
 ## Быстрые ссылки команды
 - [Все 34 задачи по ролям и срокам](docs/task-index.md)
