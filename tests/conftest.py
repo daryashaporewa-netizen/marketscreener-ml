@@ -35,7 +35,7 @@ def _ensure_fixtures() -> None:
 
     # Generate CSV
     DATA_CSV.parent.mkdir(parents=True, exist_ok=True)
-    rows = ["timestamp,instrument,rd_value,open,high,low,close,volume,signal_barrier"]
+    rows = ["timestamp,symbol,rd_value,open,high,low,close,volume,signal_barrier"]
     for sym in symbols:
         close = 100.0
         for i in range(n_bars):
