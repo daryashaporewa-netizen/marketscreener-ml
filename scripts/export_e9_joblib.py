@@ -62,7 +62,7 @@ def main() -> None:
     print(f"Adapter: {type(adapter).__module__}.{type(adapter).__name__}", flush=True)
 
     # Quick test
-    X_test = np.random.default_rng(42).randn(3, len(feature_names))
+    X_test = np.random.default_rng(42).standard_normal((3, len(feature_names)))
     proba = adapter.predict_proba(X_test)
     print(f"Test: proba shape={proba.shape}, sum={proba.sum(axis=1)}", flush=True)
 
@@ -100,7 +100,7 @@ def main() -> None:
             f"m = joblib.load({output_path!r}); "
             f"print(f'Loaded: {{type(m).__module__}}.{{type(m).__name__}}'); "
             f"print(f'Features: {{len(m.feature_names_in_)}}'); "
-            f"X = np.random.default_rng(0).randn(1, {{len(m.feature_names_in_)}}); "
+            f"X = np.random.default_rng(0).standard_normal((1, len(m.feature_names_in_))); "
             f"p = m.predict_proba(X); "
             f"print(f'Proba: shape={{p.shape}}, sum={{p.sum():.6f}}'); "
             f"print('VERIFY OK')"
