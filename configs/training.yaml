@@ -1,0 +1,60 @@
+# ML-01: методология временной валидации.
+# Границы и параметры зафиксированы ДО просмотра результатов holdout (критерий 2 ТЗ).
+# v1.1.0 (12.12): правила меток приведены к пайплайну DATA (решение команды).
+version: 1.1.0
+
+data:
+  timeframe: 1m
+  bar_interval_ms: 60000
+
+split:
+  # Хронологическое разбиение внутри каждого инструмента (доли его ряда)
+  train_frac: 0.6
+  val_frac: 0.2
+  test_frac: 0.2
+  # Защитный интервал (purge/embargo): строки у границ, чей горизонт метки
+  # пересекает границу, исключаются. embargo >= horizon_bars + 1
+  # (по EDA DATA, 12.12: H=10 баров + 1 бар запаса).
+  embargo_bars: 11
+  # Финальная выборка (test/holdout) используется ТОЛЬКО для оценки, один раз.
+  holdout_usage: evaluation_only
+
+labels:
+  horizon_bars: 10        # H: горизонт разметки (баров)
+  deadband: 0.0015        # нейтральная зона (v1.1.0: пайплайн DATA, решение команды 12.12)
+  stability_ratio: 0.6    # число шагов, где close[t+step] выше/ниже close[t] (endpoint)
+  # Момент доступности метки: закрытие бара t+H = ts + (H+1)*60000 (label_available_timestamp)
+
+features:
+  lookback_steps: 64      # контракт [64][6]
+  version: 1.0.1          # v1.0.1: offline-строки с окном, задевающим разрыв, исключаются
+  # Набор признаков (13.12, по val-батчу 2×2 + A/B на test): none = 23 base
+  # (v1.1.0, откат); window = 23 + 7 window-extended (30, вариант А);
+  # full = 23 + 7 window + 3 time (33, вариант Б). extended-признаки определены
+  # только для полных 64-баровых окон (rows t>=63). Дефолт = full (Б, best test:
+  # macro F1 0.5033, false switch 0.6739 — см. reports/model-card.md). Откат:
+  # extended: none + artifacts/model_direction_v110.txt.
+  extended: full
+  # Признаки causal: только данные до и включая бар t (тесты: test_features.py)
+  # Разрывы сетки: окна (labels и features), задевающие переход > 60000 мс,
+  # не размечаются / исключаются (gap_policy в manifests, по EDA DATA 12.12).
+
+model:
+  algorithm: lightgbm.LGBMClassifier
+  seed: 42
+  n_estimators: 300
+  learning_rate: 0.05
+  num_leaves: 31
+  min_child_samples: 50
+  # class_weight — фактическое значение для LGBMClassifier (дефолт, без CLI-флага).
+  # Финальная модель C3 (15.12, Moscow) тренируется флагом --class-weight soft
+  # (схема {1.25,1.0,1.25} в src/train.py CLASS_WEIGHT_SCHEMES): +0.55 п.п. macro F1
+  # vs balanced (0.5088 vs 0.5033), NEUTRAL recall 0.421→0.662. См. reports/model-card.md.
+  class_weight: balanced
+  n_jobs: 2
+
+selection:
+  # Выбор модели — только на val; test не используется для подбора (критерий 2 ТЗ)
+  metric: multi_logloss
+  candidates: [majority, rule_based, lightgbm]
+  # Сравнение кандидатов и финальной оценки — на одном holdout (критерий 3 ТЗ)

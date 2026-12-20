@@ -1,5 +1,4 @@
 # Предварительные внутренние интерфейсы
-
 Согласовать до реализации. Не официальный внешний контракт.
 
 - DATA → ML: ключ instrument + timestamp UTC, наблюдения; отдельная таблица меток по ключу с моментом доступности. Разрывы отмечаем; не выдумываем наблюдения.
@@ -8,104 +7,93 @@
 - INT: ключ идемпотентности instrument + TF + window_end + model_version; повтор не создаёт новый результат.
 - Точная семантика timestamp, свежесть, состояния и внешний формат уточняются в закрытом канале.
 
-## Внутренний контракт API → INT (INT-01)
+## Конкретизация внутреннего формата (API-01, schema_version 1.0.0)
 
-Версия контракта: `internal-1m/1`.
+Реализовано в `src/service/schemas.py`; источник истины — этот раздел.
 
-Структура результата соответствует модели `ItemResult` из общей схемы `src/service/schemas.py`.
+### Вход (RequestEnvelope / RequestItem)
 
-Используется `symbol` — идентификатор инструмента, соответствующий полю `instrument` в DATA-пайплайне.
+- `timeframe` = `"1m"`, `lookback_steps` = 64, `feature_columns` =
+  `["rd_value", "open", "high", "low", "close", "volume"]` (фиксированный порядок).
+- `features`: массив `64 x 6`, строки от старых баров к новым, последняя строка = бар t.
+- `window_start_timestamp` / `window_end_timestamp`: Unix ms UTC;
+  `window_start = window_end - 63 * 60000`. Сетка баров подразумевается закрытой.
+- `instrument`: внутренний ключ (в CSV организатора колонка называется `symbol`;
+  loader переименовывает при загрузке).
 
-### Поля результата
+### Выход (ResponseEnvelope / ResponseItem)
 
-| Поле | Тип | Назначение |
-|---|---|---|
-| `symbol` | str / null | Идентификатор инструмента |
-| `timeframe` | str | Таймфрейм (1m) |
-| `windowStartTimestamp` | int / null | Время начала первой свечи окна |
-| `windowEndTimestamp` | int / null | Время начала последней свечи окна |
-| `numPoints` | int / null | Количество точек |
-| `status` | str | Статус обработки |
-| `reason` | str | Причина результата или отказа |
-| `details` | dict | Дополнительная диагностика |
-| `state` | int / null | Предсказанный класс |
-| `confidence` | float / null | Вероятность предсказанного класса |
-| `probabilities` | dict / null | Вероятности трёх классов |
-| `schema_version` | str | Версия внутреннего контракта |
-| `feature_schema_version` | str / null | Версия схемы признаков |
-| `model_version` | str / null | Версия модели |
-| `label_definition_version` | str / null | Версия разметки |
-| `dataset_manifest_hash` | str / null | Хэш манифеста датасета |
-| `processing_id` | str / null | Идентификатор обработки |
-| `idempotency_key` | str / null | Ключ идемпотентности |
-| `generatedAt` | int / null | Время формирования результата |
+- `state` (внутренний): `READY` | `WARMUP` | `STALE` | `INVALID`;
+  **внешний** (ТЗ, ответ 15.12): `READY` | `WARMUP` (STALE/INVALID маппятся на WARMUP).
+- `reason` (внутренний): `OK` | `NO_SIGNAL_WARMUP` | `NO_SIGNAL_STALE` |
+  `NO_SIGNAL_INVALID_SHAPE` | `NO_SIGNAL_INVALID_VALUES` | `NO_SIGNAL_GAP` |
+  `NO_SIGNAL_UNCLOSED` | `NO_SIGNAL_VERSION_MISMATCH`;
+  **внешний** (ТЗ): `null` при READY, иначе `not_enough_points` | `gap_detected` |
+  `stale_data` | `missing_joined_rows`.
+- `class_name`: `SELL_HOLD` | `NEUTRAL` | `BUY_HOLD` — заполняется ТОЛЬКО при `state=READY`;
+  иначе `null` (диагностический статус без прогноза, критерий 1 ТЗ).
+- `confidence`: вероятность класса (только READY).
+- `points_collected` / `expected_points`: число полученных баров / ожидаемых (64).
+- `result_timestamp`: Unix ms UTC момента обработки.
+- `schema_version` / `contract_version` / `model_version` / `feature_version` /
+  `label_version`: версии артефактов (`contract_version` = `model-window-64x6-v1`).
+- `processing_id`: UUID обработки (для логов и трассировки).
 
-### Временные отметки
+### Политика состояний
 
-Временные отметки представлены в миллисекундах UTC.
+| Случай | state (внутр.) | reason (внутр.) | Внешний state | Внешний reason | Сигнал |
+|---|---|---|---|---|---|
+| валидное окно 64x6 | READY | OK | READY | `null` | есть |
+| окно < 64 баров | WARMUP | NO_SIGNAL_WARMUP | WARMUP | not_enough_points | нет |
+| `now - window_end > 900000 мс` (MSC_MAX_STALENESS_MS, 15 мин) | STALE | NO_SIGNAL_STALE | WARMUP | stale_data | нет |
+| `now - window_end < 60000 мс` (бар ещё не закрыт) | INVALID | NO_SIGNAL_UNCLOSED | WARMUP | gap_detected | нет |
+| неверная форма (не 64x6, несовпадение start/end) | INVALID | NO_SIGNAL_INVALID_SHAPE | WARMUP | gap_detected | нет |
+| NaN/Inf в окне | INVALID | NO_SIGNAL_INVALID_VALUES | WARMUP | missing_joined_rows | нет |
+| разрывы сетки (явные timestamp'ы) | INVALID | NO_SIGNAL_GAP | WARMUP | gap_detected | нет |
+| версия модели не совпадает с ожидаемой | INVALID | NO_SIGNAL_VERSION_MISMATCH | WARMUP | missing_joined_rows | нет |
 
-Рабочее допущение от 15.12.2026:
+Разрывы — только диагностический статус, арифметического заполнения нет (ТЗ).
+Незакрытый бар никогда не считается закрытым (ТЗ).
+Внешний формат (ТЗ, ответ 15.12): состояния только `READY`/`WARMUP`, `reason=null`
+при READY; внутренний state/reason сохраняется в структурированных логах.
 
-- `timestamp` соответствует началу минутной свечи.
-- `windowStartTimestamp` и `windowEndTimestamp` соответствуют началу первой и последней свечи окна.
-- Последняя свеча закрывается в `windowEndTimestamp + 60 000` мс.
-- Свежесть окна рассчитывается от временной отметки последней точки.
-- Окно считается устаревшим при возрасте строго больше 900 000 мс.
-- Прогноз не формируется до закрытия последней свечи.
-- Для диагностических ответов время формирования результата может предшествовать закрытию последней свечи.
+### Внешний контракт (harness организатора)
 
-В синтетических fixtures возраст последней точки рассчитывается следующим образом:
+По разделу ТЗ «Контракт интеграции и online-ready-поведения»: основной действующий
+1m DS-контракт — `lookbackSteps=64`, шесть колонок в порядке
+`rd_value, open, high, low, close, volume`, строки от старых к новым.
+Внешний формат — **camelCase + `symbol`**; реализован в `src/service/schemas.py`
+через Pydantic-алиасы (13.12):
 
-`point_age_ms = generatedAt - windowEndTimestamp`
+- **Вход `/predict` принимает оба формата** — внешний (camelCase/symbol) и
+  внутренний (snake_case/instrument); оба валидны.
+- **Выход всегда внешний** (camelCase/symbol): FastAPI сериализует ответ по алиасам.
 
-Для выходных fixtures приняты следующие значения:
+| Внешнее (ТЗ) | Внутреннее (наш код) |
+|---|---|
+| `contractVersion` | `contract_version` (`model-window-64x6-v1`) |
+| `symbol` | `instrument` |
+| `lookbackSteps` | `lookback_steps` |
+| `featureColumns` | `feature_columns` |
+| `generatedAt` | `generated_at` |
+| `windowStartTimestamp` | `window_start_timestamp` |
+| `windowEndTimestamp` | `window_end_timestamp` |
+| `pointsCollected` / `expectedPoints` | `points_collected` / `expected_points` |
+| `resultTimestamp` | `result_timestamp` |
+| `className` | `class_name` |
+| `reason` (`null` при READY) | `reason` (внутр. `OK`/`NO_SIGNAL_*`) |
+| `schemaVersion` / `modelVersion` / `featureVersion` / `labelVersion` | `schema_version` / `model_version` / `feature_version` / `label_version` |
+| `processingId` | `processing_id` |
+| `features` (в элементе) | `features` (вход; в ответе — эхо входного окна) |
 
-| Сценарий | Возраст последней точки, сек. |
-|---|---:|
-| READY | 61 |
-| WARMUP | 61 |
-| STALE | 1 200 |
-| GAP | 61 |
-| INCOMPLETE | 30 |
-| SCHEMA_ERROR | 61 |
-| MODEL_ERROR | 61 |
+Envelope: `contractVersion, timeframe, lookbackSteps, featureColumns, generatedAt, items` —
+в ответе `lookbackSteps`/`featureColumns` эхо-возвращаются из запроса.
+Элемент ответа содержит `symbol, state, reason, pointsCollected, expectedPoints,
+границы окна, features` (по ТЗ, ответ 15.12: элемент содержит symbol, state, reason,
+количество точек, границы окна и features).
 
-STALE-fixture использует возраст последней точки 20 минут, что превышает
-порог 900 000 мс.
-
-В сценарии INCOMPLETE возраст последней точки равен 30 секундам, поэтому
-последняя минутная свеча ещё не закрыта.
-
-Временная семантика согласована с API. Границы 60 000 и 900 000 мс проверены на актуальном сервисе из PR #43. Статус READY источника сам по себе не подтверждает закрытие свечи.
-
-### Классы прогнозирования
-
-- `-1` — SELL_HOLD;
-- `0` — NEUTRAL;
-- `1` — BUY_HOLD.
-
-Словарь `probabilities` содержит вероятности всех трёх классов. Сумма вероятностей равна 1 с учётом погрешности вычислений. Значение `confidence` соответствует вероятности предсказанного класса.
-
-### Правила обработки
-
-- Прогноз формируется только для валидного окна со статусом `READY`, содержащего 64 минутных наблюдения.
-- При статусах `WARMUP`, `STALE`, `GAP`, `INCOMPLETE`, `SCHEMA_ERROR`, `MODEL_ERROR` прогноз не передаётся.
-- При диагностическом отказе поля `state`, `confidence` и `probabilities` имеют значение `null`. Недоступные метаданные также могут иметь значение `null`.
-
-### Идемпотентность
-
-Ключ формируется по следующему правилу:
-
-`symbol|timeframe|windowEndTimestamp|model_version`
-
-Повторная обработка результата с тем же ключом не должна создавать новый сигнал.
-
-### Ограничения
-
-Контракт является внутренним и предназначен для локального интеграционного тестирования.
-
-Момент доступности RD и внешний формат передачи результатов уточняются у организатора.
-
-Политика повторной обработки окна при пересчёте RD требует согласования.
-
-Совместимость с реальным получателем MarketScreener пока не подтверждена.
+Поведение (совпадает с политикой состояний выше): только валидное READY-окно
+допускается к inference; WARMUP/STALE/INVALID — диагностический статус без
+сигнала; дубликат `symbol + timeframe + windowEndTimestamp + model_version`
+обрабатывается идемпотентно (publisher); gaps — без арифметического
+восстановления timestamps; retry только transient-ошибок, 4xx не повторяется.
