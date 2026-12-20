@@ -18,9 +18,10 @@ FAKE_MODEL_VERSION = "fake-direction-1m-0"
 ARTIFACT_FILE = "fake_direction_1m_0.npz"
 
 
-def main() -> None:
-    os.makedirs(ARTIFACT_DIR, exist_ok=True)
-    os.makedirs(os.path.dirname(MANIFEST_PATH), exist_ok=True)
+def main(artifact_dir: str = ARTIFACT_DIR,
+         manifest_path: str = MANIFEST_PATH) -> None:
+    os.makedirs(artifact_dir, exist_ok=True)
+    os.makedirs(os.path.dirname(manifest_path), exist_ok=True)
 
     builder = PlaceholderFeatureBuilder()
     n_features = len(builder.feature_names)
@@ -29,7 +30,7 @@ def main() -> None:
     coef = rng.normal(0, 0.3, size=(3, n_features))
     intercept = np.zeros(3)
 
-    artifact_path = os.path.join(ARTIFACT_DIR, ARTIFACT_FILE)
+    artifact_path = os.path.join(artifact_dir, ARTIFACT_FILE)
     np.savez(
         artifact_path,
         coef=coef,
@@ -59,11 +60,11 @@ def main() -> None:
         "library_version": np.__version__,
         "_note": "тестовый артефакт, не боевая модель",
     }
-    with open(MANIFEST_PATH, "w", encoding="utf-8") as fh:
+    with open(manifest_path, "w", encoding="utf-8") as fh:
         json.dump(manifest, fh, ensure_ascii=False, indent=2)
 
     print(f"Артефакт: {artifact_path}")
-    print(f"Манифест: {MANIFEST_PATH}")
+    print(f"Манифест: {manifest_path}")
     print(f"SHA-256:  {sha}")
     print("Теперь можно запустить сервис в режиме real: PREDICTOR_MODE=real")
 

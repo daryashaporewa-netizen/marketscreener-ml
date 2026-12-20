@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 
 import numpy as np
 import pytest
@@ -10,19 +9,18 @@ import pytest
 from src.service import model_loader
 from src.service.model_loader import ModelLoadError, load_artifact, sha256_of_file, warmup_check
 from src.service.schemas import FEATURE_COLUMNS, Reason
-from tests.api.conftest import ARTIFACT_DIR, MODEL_MANIFEST
+from scripts import make_fake_artifact
 
 
 class _Pair:
     def __init__(self, tmp_path) -> None:
         self.artifact_dir = tmp_path / "artifacts"
         self.artifact_dir.mkdir()
-        with open(MODEL_MANIFEST, "r", encoding="utf-8") as fh:
-            self.manifest = json.load(fh)
-        src = os.path.join(ARTIFACT_DIR, self.manifest["artifact_file"])
-        shutil.copy(src, self.artifact_dir / self.manifest["artifact_file"])
         self.manifest_path = tmp_path / "model-manifest.json"
-        self.write(self.manifest)
+        make_fake_artifact.main(artifact_dir=str(self.artifact_dir),
+                                manifest_path=str(self.manifest_path))
+        with open(self.manifest_path, "r", encoding="utf-8") as fh:
+            self.manifest = json.load(fh)
 
     def write(self, manifest: dict) -> None:
         with open(self.manifest_path, "w", encoding="utf-8") as fh:

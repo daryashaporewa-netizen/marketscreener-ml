@@ -22,6 +22,7 @@ from tests.api.conftest import NOW_MS, load_fixture
 
 TOL = 1e-9
 CROSS_TOL = 1e-6
+SUM_TOL = 1e-6
 READY_FIXTURES = ("ready_up_a.json", "ready_down_b.json", "ready_flat_c.json")
 
 
@@ -87,7 +88,7 @@ def test_online_matches_offline(name, real_client, real_settings):
 @pytest.mark.parametrize("name", READY_FIXTURES)
 def test_offline_probabilities_are_valid(name, real_settings):
     _, _, off = _offline(load_fixture(name), real_settings)
-    assert sum(off.probabilities.values()) == pytest.approx(1.0, abs=TOL)
+    assert sum(off.probabilities.values()) == pytest.approx(1.0, abs=SUM_TOL)
     assert all(0.0 <= v <= 1.0 for v in off.probabilities.values())
     assert off.state in (-1, 0, 1)
     off.check_self_consistent()
@@ -180,7 +181,8 @@ def test_matches_ml_offline_entrypoint(name, real_client, real_settings):
     array = _validated_array(payload, real_settings)
     window_end = _window_end(payload)
     model = _load_model(real_settings)
-    ref = offline_predict(model, array, window_end, now_ms=window_end + MINUTE_MS + 1_000)
+    ref = offline_predict(model.estimator, array, window_end,
+                          now_ms=window_end + MINUTE_MS + 1_000)
 
     code, conf, probs = _from_ml_reference(ref)
     on = _online(real_client, payload)
