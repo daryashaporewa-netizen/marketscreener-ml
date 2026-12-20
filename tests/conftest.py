@@ -63,30 +63,42 @@ def _ensure_fixtures() -> None:
     base_window = np.column_stack([rd_col, open_col, high_col, low_col, close_col, vol_col])
 
     # Tests access windows["windows"]["ready"]["features"], ["instrument"], ["window_end_timestamp"]
+    # State machine (infer.py validate_window):
+    #   1. shape (ndim!=2 or cols!=6) → INVALID_SHAPE
+    #   2. rows < 64 → WARMUP
+    #   3. !isfinite → INVALID_VALUES
+    #   4. version mismatch → INVALID
+    #   5. now - end > 900s → STALE
+    #   6. now - end < 60s → UNCLOSED
     ts_end = ts_start + 63 * 60_000
-    now_ms = ts_end + 60_000  # 1 bar after window end
+    now_ms = ts_end + 60_000  # exactly 1 bar after window end → READY
 
-    def _win(arr, sym="SYNTH-A"):
-        return {"features": arr, "instrument": sym, "window_end_timestamp": ts_end}
+    def _win(arr, sym="SYNTH-A", ts_end_override=None):
+        return {
+            "features": arr,
+            "instrument": sym,
+            "window_end_timestamp": ts_end if ts_end_override is None else ts_end_override,
+        }
 
-    gap_w = base_window.tolist()
-    gap_w[30][5] = 0
-    invalid_shape_w = base_window[:50].tolist()
+    # invalid_shape: 64 rows × 5 cols (wrong column count)
+    invalid_shape_w = [row[:5] for row in base_window.tolist()]
+    # invalid_values: 64×6 with null (→ NaN in numpy)
     invalid_values_w = base_window.tolist()
-    invalid_values_w[10][4] = -1.0
-    stale_w = base_window.tolist()
-    unclosed_w = base_window.tolist()
+    invalid_values_w[10][4] = None
+    # stale: window_end 16 min before now_ms (> 900s threshold)
+    stale_ts = ts_end - 900_000
+    # unclosed: window_end 30s before now_ms (< 60s bar interval)
+    unclosed_ts = ts_end + 30_000
 
     windows = {
         "now_ms": now_ms,
         "windows": {
             "ready": _win(base_window.tolist()),
-            "gap": _win(gap_w),
-            "stale": _win(stale_w),
             "warmup": _win(base_window[:40].tolist()),
             "invalid_shape": _win(invalid_shape_w),
             "invalid_values": _win(invalid_values_w),
-            "unclosed": _win(unclosed_w),
+            "stale": _win(base_window.tolist(), ts_end_override=stale_ts),
+            "unclosed": _win(base_window.tolist(), ts_end_override=unclosed_ts),
         },
     }
     WINDOWS_JSON.write_text(json.dumps(windows, indent=2), encoding="utf-8")
