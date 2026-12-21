@@ -11,6 +11,9 @@ from src.service.validation import (
     validate_window,
 )
 
+
+pytestmark = [pytest.mark.contract, pytest.mark.unit]
+
 BASE_TS = 1_769_999_900_000
 NOW = BASE_TS + LOOKBACK_STEPS * MINUTE_MS + 10_000
 
