@@ -37,17 +37,24 @@ def _ensure_fake_artifact() -> None:
         runpy.run_path(script, run_name="__main__")
 
 
-def _real_artifact_available() -> bool:
-    """Реальный артефакт модели доступен для загрузки (не в git, NDA)."""
-    if not os.path.exists(MODEL_MANIFEST):
-        return False
+def _load_test_manifest(manifest_path: str = MODEL_MANIFEST,
+                        artifact_dir: str = ARTIFACT_DIR) -> dict | None:
+    """Манифест для тестов: ошибка поставки vs отсутствие закрытого артефакта."""
+    if not os.path.exists(manifest_path):
+        pytest.fail(f"манифест модели отсутствует: {manifest_path}")
     try:
-        with open(MODEL_MANIFEST, "r", encoding="utf-8") as fh:
+        with open(manifest_path, "r", encoding="utf-8") as fh:
             mf = json.load(fh)
-    except Exception:
-        return False
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        pytest.fail(f"манифест модели невалиден: {type(exc).__name__}: {exc}")
+    if not isinstance(mf, dict):
+        pytest.fail(f"манифест модели не объект: {type(mf).__name__}")
     name = mf.get("artifact_file")
-    return bool(name) and os.path.exists(os.path.join(ARTIFACT_DIR, name))
+    if not isinstance(name, str) or not name:
+        pytest.fail(f"манифест модели без корректного artifact_file: {name!r}")
+    if not os.path.exists(os.path.join(artifact_dir, name)):
+        return None
+    return mf
 
 
 def _load_manifest_index() -> dict:
@@ -103,7 +110,7 @@ def stub_settings() -> Settings:
 
 @pytest.fixture
 def real_settings() -> Settings:
-    if not _real_artifact_available():
+    if _load_test_manifest() is None:
         pytest.skip("реальный артефакт модели недоступен: artifacts/ не в git "
                     "(NDA, закрытый канал ML-07)")
     return make_settings(MODE_REAL)
