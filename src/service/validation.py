@@ -93,8 +93,11 @@ def load_allowed_symbols(settings: Settings) -> frozenset[str]:
         if symbols:
             return frozenset(symbols)
         raise ValueError(
-            f"{path}: не удалось найти список инструментов "
-            "(ожидали ключ symbols/instruments/tools)."
+            f"{path}: в файле нет полного списка инструментов "
+            "(ключи symbols/instruments/tools отсутствуют либо это счётчик, "
+            "а не список имён). Аудиторский dataset-manifest.json содержит "
+            "числа и подмножество имён, поэтому не годится как allowlist. "
+            "Задайте ALLOWED_SYMBOLS в окружении явным списком."
         )
 
     raise ValueError(
@@ -112,11 +115,11 @@ def _extract_symbols_from_dataset_manifest(manifest: dict[str, Any]) -> list[str
             return [str(k) for k in value.keys()]
 
     collected: list[str] = []
-    for entry in manifest.get("files", []) or []:
-        if isinstance(entry, dict):
-            syms = entry.get("symbols")
-            if isinstance(entry, dict) and isinstance(syms, list):
-                collected.extend(str(s) for s in syms)
+    files = manifest.get("files")
+    if isinstance(files, list):
+        for entry in files:
+            if isinstance(entry, dict) and isinstance(entry.get("symbols"), list):
+                collected.extend(str(s) for s in entry["symbols"])
     return sorted(set(collected))
 
 

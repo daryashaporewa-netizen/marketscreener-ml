@@ -68,16 +68,30 @@ python -m venv .venv
 pip install -r requirements.lock.txt
 ```
 
-**В чистом клоне артефакта модели нет** (`artifacts/model_E9.joblib` передаётся
-закрытым каналом, `*.joblib` в `.gitignore`). Поэтому запуск в `real`-режиме
-стартует, но `/readyz` вернёт `503 MODEL_MISSING` — это **ожидаемое** поведение
-dry-run, а не сбой. Подтверждено прогоном на чистой среде (worktree из HEAD,
-свежий venv, без артефакта).
+**Сервис не стартует без определённого списка допустимых инструментов.**
+`manifests/dataset-manifest.json` в git — аудиторский (содержит числа и
+подмножество имён, не полный allowlist из 243 инструментов), поэтому он не годится
+как источник `allowed_symbols`. При запуске без `ALLOWED_SYMBOLS` `main()` падает
+до подъёма порта с явной ошибкой:
 
-Рабочий `/readyz` в голом клоне даёт заглушка:
+```
+RuntimeError: сервис не запускается: не определён список допустимых инструментов —
+… Задайте ALLOWED_SYMBOLS в окружении явным списком.
+```
+
+Это контролируемый отказ при старте (а не `503` на каждый запрос). `ALLOWED_SYMBOLS`
+обязателен для любого режима, `stub` и `real`.
+
+**В чистом клоне артефакта модели нет** (`artifacts/model_E9.joblib` передаётся
+закрытым каналом, `*.joblib` в `.gitignore`), поэтому `real`-режим дополнительно
+даст `/readyz` → `503 MODEL_MISSING` после старта.
+
+Заглушка с явным списком (голый клон, `/readyz` → `200`):
 
 ```bash
-PREDICTOR_MODE=stub python -m src.service.app     # /readyz -> 200
+PREDICTOR_MODE=stub \
+  ALLOWED_SYMBOLS=SYNTH-A,SYNTH-B,SYNTH-C,SYNTH-D,SYNTH-E \
+  python -m src.service.app
 ```
 
 Боевой режим — после получения артефакта из закрытого канала (см. «Обновление
@@ -86,6 +100,7 @@ PREDICTOR_MODE=stub python -m src.service.app     # /readyz -> 200
 ```bash
 PREDICTOR_MODE=real ARTIFACT_DIR=artifacts \
   MODEL_MANIFEST=manifests/model-manifest.json \
+  ALLOWED_SYMBOLS=<список инструментов> \
   python -m src.service.app
 ```
 
@@ -98,10 +113,15 @@ PREDICTOR_MODE=real ARTIFACT_DIR=artifacts \
 docker build -f deployment/Dockerfile -t msc-direction-api .
 docker run --rm -p 8080:8080 \
   -e PREDICTOR_MODE=real \
+  -e ALLOWED_SYMBOLS=SYNTH-A,SYNTH-B,SYNTH-C,SYNTH-D,SYNTH-E \
   -v "$PWD/artifacts:/work/project/artifacts:ro" \
   -v "$PWD/manifests:/work/project/manifests:ro" \
   msc-direction-api
 ```
+
+`ALLOWED_SYMBOLS` обязателен и в контейнере (иначе образ упадёт при старте с той же
+ошибкой). Боевой список инструментов передаётся из закрытого канала и в публичном
+README не приводится; здесь — синтетические `SYNTH-*`.
 
 Артефакт модели **не копируется в образ** (NDA, закрытый канал) — он монтируется
 в `artifacts/` только для чтения. Сборка образа локально не проверялась
