@@ -98,7 +98,7 @@ python -m scripts.evaluate_e9 --data data/raw/marketscreener-2026-10-v1/raw
 
 Окружение:
 
-- CPU: Intel Xeon E5-2680 v3.
+- CPU, без использования GPU.
 - Python 3.12.7.
 - XGBoost 3.2.0.
 - Зависимости установлены в новое виртуальное окружение.
@@ -106,6 +106,25 @@ python -m scripts.evaluate_e9 --data data/raw/marketscreener-2026-10-v1/raw
 
 Обучение выполнено с использованием фактического скрипта
 `run_e9_e10.py` и исходной конфигурации модели.
+
+Команды повторного прогона, зафиксированные Ильёй
+в отчёте и ревью PR #60:
+
+```bash
+pip install -r requirements.txt
+pip install xgboost==3.2.0
+python run_e9_e10.py --config configs/training.yaml
+python scripts/export_e9_joblib.py --model artifacts/model_E9_XGB_rdnoise.json --output artifacts/model_E9_int06.joblib --manifest manifests/model-manifest-int06.json --verify
+python verify_ref.py
+python eval_e9.py
+```
+
+Команды приведены как протокол фактического прогона.
+Для их выполнения необходим доступ к закрытым скриптам и данным.
+
+Обучение завершилось с EXIT 0. Экспорт и проверка артефакта
+завершились успешно. Проверка reference window:
+MATCH: True, SELL_HOLD, confidence 0.872742.
 
 Последовательность проверки:
 
