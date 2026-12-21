@@ -114,12 +114,12 @@ python -m scripts.evaluate_e9 --data data/raw/marketscreener-2026-10-v1/raw
 pip install -r requirements.txt
 pip install xgboost==3.2.0
 python run_e9_e10.py --config configs/training.yaml
-python scripts/export_e9_joblib.py --model artifacts/model_E9_XGB_rdnoise.json --output artifacts/model_E9_int06.joblib --manifest manifests/model-manifest-int06.json --verify
+export_e9_joblib.py --verify
 python verify_ref.py
 python eval_e9.py
 ```
 
-Команды приведены как протокол фактического прогона.
+Команды приведены в сокращённом виде согласно ревью PR #60, а не как готовый скрипт запуска.
 Для их выполнения необходим доступ к закрытым скриптам и данным.
 
 Обучение завершилось с EXIT 0. Экспорт и проверка артефакта
