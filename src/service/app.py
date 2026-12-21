@@ -32,6 +32,7 @@ from src.service.validation import (
     ValidationContext,
     WindowRejected,
     check_envelope_freshness,
+    load_allowed_symbols,
     validate_envelope,
     validate_window,
 )
@@ -413,9 +414,26 @@ def _respond(results: list[ItemResult], settings: Settings, state: AppState, sta
     return JSONResponse(status_code=200, content=body)
 
 
+def _require_allowlist(settings: Settings) -> None:
+    """Отказ при старте сервера, если allowlist не определён.
+
+    Проверяется в main(), а не в create_app: module-level app создаётся при
+    импорте с дефолтными настройками, и жёсткий отказ в create_app сломал бы
+    сам импорт (в том числе conftest тестов). Здесь падает только реальный
+    запуск сервера без ALLOWED_SYMBOLS.
+    """
+    try:
+        load_allowed_symbols(settings)
+    except ValueError as exc:
+        raise RuntimeError(
+            f"сервис не запускается: не определён список допустимых инструментов — {exc}"
+        ) from exc
+
+
 def main() -> None:
     import uvicorn
 
+    _require_allowlist(settings)
     log_event(logger, 20, "starting service",
               mode=settings.predictor_mode, host=settings.host, port=settings.port,
               schema_version=settings.schema_version)

@@ -22,6 +22,9 @@ from src.service.schemas import (
 )
 
 
+pytestmark = [pytest.mark.contract, pytest.mark.unit]
+
+
 def test_feature_columns_canon():
     assert FEATURE_COLUMNS == ("rd_value", "open", "high", "low", "close", "volume")
     assert LOOKBACK_STEPS == 64
