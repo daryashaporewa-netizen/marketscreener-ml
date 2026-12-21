@@ -43,7 +43,7 @@
 | deployment | запуск |
 | data, artifacts | локальные файлы, исключены из Git |
 
-Данные получаем через согласованный закрытый канал; размещаем локально в data/raw. Не публикуем исходные и производные данные, закрытые спецификации, доступы и артефакты без разрешения. Публичность репозитория не отменяет NDA/IP. Python 3.11 — предварительный выбор.
+Данные получаем через согласованный закрытый канал; размещаем локально в data/raw. Не публикуем исходные и производные данные, закрытые спецификации, доступы и артефакты без разрешения. Публичность репозитория не отменяет NDA/IP. Проверенная CPU-среда: Python 3.11.18 (macOS), зависимости зафиксированы в `requirements.lock.txt`.
 
 ## Запуск (CPU, без GPU)
 
@@ -51,9 +51,15 @@
 (передаётся отдельным каналом, не в Git), манифест `manifests/model-manifest.json`.
 
 ```bash
-pip install -r requirements.txt
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.lock.txt
+python -m pip check
 python -m pytest tests/ -v
 ```
+
+Подробная инструкция и результаты проверки: [CPU-воспроизводимость (INT-06)](deployment/cpu-verification.md).
+Полный прогон обучения E9 не подтверждён: фактический скрипт `run_e9_e10.py` не входит в открытый репозиторий.
 
 Экспорт модели (требуется XGBoost JSON + данные на Moscow):
 
@@ -79,8 +85,8 @@ MSC_MODEL_PATH=artifacts/model_E9.joblib MSC_MODEL_VERSION=1.2.0-E9 \
 Откат к базовой модели v1.1.0 (23 признака): `configs/training.yaml`
 `features.extended: none` + `artifacts/model_direction_v110.txt`.
 
-CI: `.github/workflows/ci.yml` (установка зависимостей + `python -m pytest` с исключениями
-API-тестов из PR #50/#52, Python 3.11).
+CI: `.github/workflows/ci.yml` (установка зависимостей + `python -m pytest tests/ -v`, Python 3.11).
+Тесты с реальной E9 пропускаются при отсутствии закрытого артефакта.
 Отчёты: `reports/` (data-audit, model-card, reference_window, e9_test_log, integration).
 
 ## Быстрые ссылки команды
