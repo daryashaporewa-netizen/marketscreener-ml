@@ -66,6 +66,24 @@ powershell -ExecutionPolicy Bypass -File deployment/run.ps1   # Windows PowerShe
 python -m venv .venv
 . .venv/bin/activate                     # Windows: .venv\Scripts\Activate.ps1
 pip install -r requirements.lock.txt
+```
+
+**В чистом клоне артефакта модели нет** (`artifacts/model_E9.joblib` передаётся
+закрытым каналом, `*.joblib` в `.gitignore`). Поэтому запуск в `real`-режиме
+стартует, но `/readyz` вернёт `503 MODEL_MISSING` — это **ожидаемое** поведение
+dry-run, а не сбой. Подтверждено прогоном на чистой среде (worktree из HEAD,
+свежий venv, без артефакта).
+
+Рабочий `/readyz` в голом клоне даёт заглушка:
+
+```bash
+PREDICTOR_MODE=stub python -m src.service.app     # /readyz -> 200
+```
+
+Боевой режим — после получения артефакта из закрытого канала (см. «Обновление
+модели»):
+
+```bash
 PREDICTOR_MODE=real ARTIFACT_DIR=artifacts \
   MODEL_MANIFEST=manifests/model-manifest.json \
   python -m src.service.app
@@ -99,17 +117,23 @@ docker run --rm -p 8080:8080 \
 | `POST` | `/infer/direction` | внутренний контракт (внутренний конверт окна) |
 | `POST` | `/ds/infer` | внешний контракт Заказчика `model-window-64x6-v1` (адаптер) |
 
-Примеры:
+Примеры (health/readiness работают в любом режиме):
 
 ```bash
 curl -s localhost:8080/readyz
 curl -s localhost:8080/metadata
 ```
 
-Готовые окна в `fixtures/` имеют фиксированную метку времени (ноябрь 2025,
-под тестовое `NOW_MS` из `tests/api/conftest.py`). Против живого сервера они
-вернут `STALE`, потому что реальное время старше порога `MAX_WINDOW_AGE_MS`.
-Чтобы получить `READY`, сдвиньте окно на текущее время одной командой
+Окна для `POST` — синтетические, генерируются (в git их нет, `.gitignore`):
+
+```bash
+python -m fixtures.generate          # 27 окон + fixtures/manifest.json
+```
+
+Готовые окна имеют фиксированную метку времени (ноябрь 2025, под тестовое
+`NOW_MS` из `tests/api/conftest.py`). Против живого сервера они вернут `STALE`,
+потому что реальное время старше порога `MAX_WINDOW_AGE_MS`. Чтобы получить
+`READY`, сдвиньте окно на текущее время одной командой
 (из корня репозитория, при запущенном сервисе):
 
 ```bash
