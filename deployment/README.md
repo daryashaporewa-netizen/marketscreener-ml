@@ -134,8 +134,8 @@ README не приводится; здесь — синтетические `SYN
 | `GET` | `/healthz` | процесс жив (200 всегда, независимо от готовности модели) |
 | `GET` | `/readyz` | готовность модели: `200` когда загружена, `503` с `reason`/`details` иначе |
 | `GET` | `/metadata` | активные версии: `model_version`, `feature_schema_version`, `schema_version`, `mode`, `ready`, `is_placeholder_builder` |
-| `POST` | `/infer/direction` | внутренний контракт (внутренний конверт окна) |
-| `POST` | `/ds/infer` | внешний контракт Заказчика `model-window-64x6-v1` (адаптер) |
+| `POST` | `/infer/direction` | внутренний контракт (`WindowEnvelope`) |
+| `POST` | `/ds/infer` | внешний контракт Заказчика `model-window-64x6-v1` (`ExternalEnvelope` + адаптер) |
 
 Примеры (health/readiness работают в любом режиме):
 
@@ -225,7 +225,7 @@ python -c "import json,time,urllib.request; e=json.load(open('fixtures/ready_up_
   на 3.11.14 выполнены ролью QA (issue #21 на commit `c1ad7ca`, PR #62).
 - **Внутренний контракт ≠ внешний.** `/ds/infer` принимает
   `model-window-64x6-v1`; поле `generatedAt` Заказчик присылает ISO-8601 строкой,
-  внутренний конверт ожидает Unix мс. Расхождение зафиксировано (issue #21, PR #48),
+  `ExternalEnvelope` ожидает Unix мс. Расхождение зафиксировано (issue #21, PR #48),
   правка требует согласования формата — отдельный PR.
 - **Сервис не читает `.env` автоматически** (нет python-dotenv). Скрипты загрузки
   делают это явно; `configs/service.env.example` — образец списка переменных.

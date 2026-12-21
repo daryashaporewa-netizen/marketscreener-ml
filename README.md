@@ -70,14 +70,20 @@ pytest tests/test_inference.py tests/test_features.py tests/test_split.py -v
 
 Сервис (инференс по контракту [64][6], схема: `docs/contracts.md`).
 Конфигурация — переменные окружения (полный список: `configs/service.env.example`),
-без секретов в репозитории:
+без секретов в репозитории. Подробная инструкция запуска, обновления и отката:
+[deployment/README.md](deployment/README.md).
+
+`ALLOWED_SYMBOLS` обязателен: без определённого списка допустимых инструментов
+сервис не стартует (`manifests/dataset-manifest.json` в Git — аудиторский,
+полного allowlist из 243 инструментов не содержит).
 
 ```bash
 PREDICTOR_MODE=real \
   ARTIFACT_DIR=artifacts \
   MODEL_MANIFEST=manifests/model-manifest.json \
+  ALLOWED_SYMBOLS=<список инструментов> \
   python -m src.service.app
-# GET /healthz, GET /readyz, POST /infer/direction
+# GET /healthz, GET /readyz, GET /metadata, POST /infer/direction, POST /ds/infer
 ```
 
 Артефакт `artifacts/model_E9.joblib` передаётся закрытым каналом (не в Git);

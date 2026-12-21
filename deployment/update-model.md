@@ -65,11 +65,16 @@ cp manifests/model-manifest-E10.json manifests/model-manifest.json
 Либо направить `MODEL_MANIFEST` на файл новой версии, не трогая активный:
 
 ```bash
-MODEL_MANIFEST=manifests/model-manifest-E10.json python -m src.service.app
+MODEL_MANIFEST=manifests/model-manifest-E10.json \
+  ALLOWED_SYMBOLS=<список инструментов> \
+  python -m src.service.app
 ```
 
 Второй вариант предпочтительнее для проверки: он не меняет состояние репозитория
 и откатывается сменой одной переменной окружения.
+
+`ALLOWED_SYMBOLS` обязателен в любом варианте запуска — без него сервис не стартует
+(см. [README](README.md), раздел «Запуск»).
 
 ### 6. Перезапустить и проверить готовность
 

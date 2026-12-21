@@ -32,13 +32,15 @@ cp manifests/model-manifest-<предыдущая>.json manifests/model-manifest
 Либо направить переменную окружения, не трогая файлы репозитория:
 
 ```bash
-MODEL_MANIFEST=manifests/model-manifest-<предыдущая>.json python -m src.service.app
+MODEL_MANIFEST=manifests/model-manifest-<предыдущая>.json \
+  ALLOWED_SYMBOLS=<список инструментов> \
+  python -m src.service.app
 ```
 
 Второй вариант предпочтителен: он не меняет состояние репозитория и обратим
 сменой одной переменной.
 
-### 3. Проверить готовность, дым и паритет
+### 3. Проверить готовность, smoke и parity
 
 ```bash
 curl -s localhost:8080/readyz     # {"ready": true}, HTTP 200
