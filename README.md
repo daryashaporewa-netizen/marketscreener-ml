@@ -68,19 +68,31 @@ python scripts/export_e9_joblib.py --model artifacts/model_E9_XGB_rdnoise.json \
 pytest tests/test_inference.py tests/test_features.py tests/test_split.py -v
 ```
 
-Сервис (инференс по контракту [64][6], схема: `docs/contracts.md`):
+Сервис (инференс по контракту [64][6], схема: `docs/contracts.md`).
+Конфигурация — переменные окружения (полный список: `configs/service.env.example`),
+без секретов в репозитории:
 
 ```bash
-MSC_MODEL_PATH=artifacts/model_E9.joblib MSC_MODEL_VERSION=1.2.0-E9 \
-  uvicorn src.service.app:app --port 8000
+PREDICTOR_MODE=real \
+  ARTIFACT_DIR=artifacts \
+  MODEL_MANIFEST=manifests/model-manifest.json \
+  python -m src.service.app
 # GET /healthz, GET /readyz, POST /infer/direction
 ```
 
-Откат к базовой модели v1.1.0 (23 признака): `configs/training.yaml`
-`features.extended: none` + `artifacts/model_direction_v110.txt`.
+Артефакт `artifacts/model_E9.joblib` передаётся закрытым каналом (не в Git);
+`MODEL_MANIFEST` указывает на влитый `manifests/model-manifest.json`.
+`python -m src.service.app` читает `HOST`/`PORT` из окружения, поэтому порт
+не задаётся отдельно в строке запуска.
 
-CI: `.github/workflows/ci.yml` (установка зависимостей + `python -m pytest` с исключениями
-API-тестов из PR #50/#52, Python 3.11).
+Откат сервиса к предыдущей модели: вернуть `MODEL_MANIFEST` на предыдущий
+манифест и перезапустить (`/readyz` → `200`, smoke на fixture-окне, parity).
+Предыдущий артефакт не удалять — откат должен быть возможен всегда.
+Это откат развёртывания, а не переобучение модели.
+
+CI: `.github/workflows/ci.yml` (установка зависимостей + `python -m pytest tests/ -v`,
+Python 3.11). Исключений тестов нет: `--ignore` для API-тестов снят, тесты чинились
+отдельно (`tests/api/` изолированы, загрузка E9 нативная).
 Отчёты: `reports/` (data-audit, model-card, reference_window, e9_test_log, integration).
 
 ## Быстрые ссылки команды
