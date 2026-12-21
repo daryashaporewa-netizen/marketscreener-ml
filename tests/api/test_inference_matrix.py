@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 
 import numpy as np
 import pytest
@@ -80,7 +81,7 @@ def _post(client, payload):
 
 
 def _post_raw(client, name):
-    with open(f"{FIXTURES_DIR}\\{name}", "rb") as fh:
+    with open(os.path.join(FIXTURES_DIR, name), "rb") as fh:
         body = fh.read()
     return client.post("/infer/direction", content=body,
                        headers={"Content-Type": "application/json"}).json()["results"][0]

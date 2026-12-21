@@ -90,9 +90,8 @@ PREDICTOR_MODE=real \
 Предыдущий артефакт не удалять — откат должен быть возможен всегда.
 Это откат развёртывания, а не переобучение модели.
 
-CI: `.github/workflows/ci.yml` (установка зависимостей + `python -m pytest tests/ -v`,
-Python 3.11). Исключений тестов нет: `--ignore` для API-тестов снят, тесты чинились
-отдельно (`tests/api/` изолированы, загрузка E9 нативная).
+CI: `.github/workflows/ci.yml` (установка зависимостей + `python -m pytest` с исключениями
+API-тестов из PR #50/#52, Python 3.11).
 Отчёты: `reports/` (data-audit, model-card, reference_window, e9_test_log, integration).
 
 ## Быстрые ссылки команды
