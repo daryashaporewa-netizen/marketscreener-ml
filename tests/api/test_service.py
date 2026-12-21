@@ -7,6 +7,9 @@ from tests.api.conftest import load_fixture
 from src.service.schemas import CLASS_NAMES, Reason, WindowStatus
 
 
+pytestmark = [pytest.mark.contract, pytest.mark.service]
+
+
 def _post(client, payload):
     return client.post("/infer/direction", json=payload)
 

@@ -12,6 +12,9 @@ from src.service.schemas import FEATURE_COLUMNS, Reason
 from scripts import make_fake_artifact
 
 
+pytestmark = [pytest.mark.unit]
+
+
 class _Pair:
     def __init__(self, tmp_path) -> None:
         self.artifact_dir = tmp_path / "artifacts"

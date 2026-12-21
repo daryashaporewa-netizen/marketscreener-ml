@@ -6,6 +6,9 @@ from src.service.config import load_settings
 from src.service.schemas import MINUTE_MS
 from tests.api.conftest import make_settings
 
+
+pytestmark = [pytest.mark.contract]
+
 ABSENT = "MISIAPI_ABSENT_PREFIX_"
 
 
@@ -13,14 +16,17 @@ def _defaults():
     return load_settings(ABSENT)
 
 
+@pytest.mark.unit
 def test_trust_source_ready_defaults_false():
     assert _defaults().trust_source_ready is False
 
 
+@pytest.mark.unit
 def test_require_closed_confirmation_defaults_false():
     assert _defaults().require_closed_confirmation is False
 
 
+@pytest.mark.service
 def test_default_pair_does_not_reject_external_ready_window():
     now = 2_000_000_000_000
     wend = now - 61_000
@@ -55,6 +61,7 @@ def test_default_pair_does_not_reject_external_ready_window():
     assert res["reason"] != "METADATA_MISSING"
 
 
+@pytest.mark.unit
 def test_closure_not_inferred_from_source_ready_alone():
     from src.service.contract_ds import translate, parse
     now = 2_000_000_000_000

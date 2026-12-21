@@ -20,6 +20,9 @@ from src.service.schemas import (
 from src.service.validation import ValidationContext, validate_envelope
 from tests.api.conftest import NOW_MS, load_fixture
 
+
+pytestmark = [pytest.mark.contract]
+
 TOL = 1e-9
 CROSS_TOL = 1e-6
 SUM_TOL = 1e-6
@@ -69,6 +72,8 @@ def _from_ml_reference(ref: dict):
     return code, float(ref["confidence"]), {k: float(v) for k, v in ref["probabilities"].items()}
 
 
+@pytest.mark.service
+@pytest.mark.e2e
 @pytest.mark.parametrize("name", READY_FIXTURES)
 def test_online_matches_offline(name, real_client, real_settings):
     payload = load_fixture(name)
@@ -85,6 +90,7 @@ def test_online_matches_offline(name, real_client, real_settings):
     assert on["reason"] == off.reason
 
 
+@pytest.mark.e2e
 @pytest.mark.parametrize("name", READY_FIXTURES)
 def test_offline_probabilities_are_valid(name, real_settings):
     _, _, off = _offline(load_fixture(name), real_settings)
@@ -94,6 +100,7 @@ def test_offline_probabilities_are_valid(name, real_settings):
     off.check_self_consistent()
 
 
+@pytest.mark.e2e
 def test_wall_clock_does_not_change_prediction(real_settings):
     payload = load_fixture("ready_up_a.json")
     last_ts = payload["items"][0]["windowEndTimestamp"]
@@ -108,6 +115,7 @@ def test_wall_clock_does_not_change_prediction(real_settings):
         assert abs(base.probabilities[cls] - later.probabilities[cls]) <= TOL
 
 
+@pytest.mark.e2e
 def test_prediction_is_deterministic(real_settings):
     array, predictor, _ = _offline(load_fixture("ready_up_a.json"), real_settings)
 
@@ -118,6 +126,7 @@ def test_prediction_is_deterministic(real_settings):
     assert first.probabilities == second.probabilities
 
 
+@pytest.mark.e2e
 def test_placeholder_state_is_declared_not_hidden(real_settings):
     predictor = RealDirectionPredictor(_load_model(real_settings), get_feature_builder(),
                                        real_settings.schema_version)
@@ -129,6 +138,7 @@ def test_placeholder_state_is_declared_not_hidden(real_settings):
         assert predictor.feature_schema_version != "placeholder-fs-0"
 
 
+@pytest.mark.unit
 def test_shared_builder_is_used_when_present(monkeypatch):
     import sys
 
@@ -153,6 +163,7 @@ def test_shared_builder_is_used_when_present(monkeypatch):
     assert shared.is_placeholder is False
 
 
+@pytest.mark.unit
 def test_ml_reference_format_is_mapped_to_contract():
     ref = {
         "state": "READY",
@@ -172,6 +183,8 @@ def test_ml_reference_format_is_mapped_to_contract():
     importlib.util.find_spec("src.infer") is None,
     reason="нужен offline-вход роли ML (src/infer.py) — ждём выкладку ML-07",
 )
+@pytest.mark.service
+@pytest.mark.e2e
 @pytest.mark.parametrize("name", READY_FIXTURES)
 def test_matches_ml_offline_entrypoint(name, real_client, real_settings):
     infer = importlib.import_module("src.infer")

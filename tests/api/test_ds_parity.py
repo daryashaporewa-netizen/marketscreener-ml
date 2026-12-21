@@ -10,6 +10,9 @@ from src.service.config import MODE_REAL, MODE_STUB
 from src.service.schemas import MINUTE_MS, LOOKBACK_STEPS
 from tests.api.conftest import make_settings
 
+
+pytestmark = [pytest.mark.contract, pytest.mark.service]
+
 SYMBOL = "SYNTH-A"
 COLS = ["rd_value", "open", "high", "low", "close", "volume"]
 SECRET = "секретный-путь-из-текста-исключения"
